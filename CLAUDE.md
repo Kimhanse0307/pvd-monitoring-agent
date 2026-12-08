@@ -18,6 +18,7 @@ python download_data.py                      # data/에 CSV를 받고 md5를 Zen
 python profile_data.py --csv data/apc_spc_AlCu_inputs_outputs.csv --out outputs   # --force: roles.json 덮어쓰기
 pytest -q
 pytest tests/test_criteria.py::test_same_scale_selects_A -q   # 단일 테스트
+streamlit run app.py                         # 데모 앱 (가상 샘플 + criteria.json)
 ```
 
 Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="utf-8"`, CMD는 `set PYTHONIOENCODING=utf-8`을 설정한다.
@@ -38,6 +39,7 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - CSV 형식: 1행은 파일명만 있는 제목 줄이고, 헤더는 2행에 `;` 구분자로 있다. `sniff_csv`가 이를 자동으로 판별한다.
 - `outputs/roles.json`은 자동 제안이라 `confirmed=false`로 저장된다. 이미 있으면 사람이 편집한 것일 수 있으므로 `--force` 없이는 덮어쓰지 않는다. 매 실행마다 `leakage_check`를 거친다.
 - 품질 라벨은 문자열 `good`/`bad`다(`quality_overall`만 0/1). 라벨은 규격 이탈 기준이지 균일도가 아니므로 라벨 정합은 참고용으로만 쓴다.
+- 앱은 `app.py`(화면)와 `app_logic.py`(표·성적표 구성, Streamlit 비의존)로 나뉜다. 판정은 `pvd_core.judge_with_rule_check`만 호출하고, '사람 검토 대상'은 `needs_human_review`로 정한다(`triage`, `alert_comparison`도 같은 함수). `criteria.json`의 `rule_fingerprint`는 `profile_data.py`가 기록한다.
 
 ## 지킬 규칙
 
@@ -51,6 +53,7 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - 판정 규칙의 숫자(0.01, 1.05, 1, 0.5%, 3배 등)는 결과를 보고 바꾸지 않는다. 바꾸자고 제안할 수는 있지만 사용자 결정이 필요하다.
 - 컬럼명이 예상과 다르면 추측하지 말고 멈추고 보고한다. `find_columns`는 실제 컬럼 목록을 출력하고 `ColumnError`를 낸다.
 - 균일도 기준은 로그 3σ로 확정됐다(두께 UCL 1.701, 면저항 UCL 1.576, `criteria.json`의 `final_threshold`). 사용자 결정 없이 바꾸지 않는다.
+- 규칙 지문이 불일치하면 판정을 중단하고 전부 보류한다(정상·이상을 표시하지 않는다).
 - 17점 스케일링: ratio가 위치 전체에서 일정해 공통 배율로 보이나 판정은 unknown이며, 배율 무관 지표 B를 유지한다.
 - 이상 판정은 코드(통계 기준)로 한다. LLM은 근거 검색과 보고서 문장 작성에만 쓰고, 수치를 만들어내지 않는다.
 - 에이전트는 장비 문제인지 측정 오류인지 판정하지 않고, 재가동 여부도 결정하지 않는다(사람 확인 H4). 근거가 부족하면 판단을 보류하고 추가 확인 사항을 제시한다.

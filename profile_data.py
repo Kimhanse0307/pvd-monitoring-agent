@@ -336,6 +336,7 @@ def main(argv=None) -> int:
         print(f"[alert_comparison] A 경보 {ac['method_A']['alarm_count']}, "
               f"B 사람에게 {ac['method_B']['to_human_count']}")
 
+    crit["rule_fingerprint"] = pc.rule_fingerprint()
     (out / "criteria.json").write_text(json.dumps(pc.jsonable(crit), ensure_ascii=False, indent=2),
                                        encoding="utf-8")
     write_md(out / "data_profile.md", prof, roles_status, roles, win, crit, a.csv)

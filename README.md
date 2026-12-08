@@ -19,6 +19,18 @@ pytest -q
   - 실행할 때마다 `roles.json`에 누수 점검(`leakage_check`)을 한다.
 - Windows 콘솔에서 한글이 깨지면 `set PYTHONIOENCODING=utf-8`을 설정한다.
 
+## 데모 앱 (스켈레톤, LLM 미연결)
+
+```bash
+streamlit run app.py
+```
+
+- 입력은 `samples/sample_wafers_SYNTHETIC.csv`(가상 샘플)와 `outputs/criteria.json`뿐이다. `data/`는 읽지 않는다.
+- 판정은 `pvd_core.judge_with_rule_check`가 `judge_wafer`를 호출해 얻는다. 앱은 판정 로직을 다시 구현하지 않는다.
+- `criteria.json`의 `rule_fingerprint`가 현재 코드의 규칙 지문과 다르면 판정을 중단한다. 이때 모든 웨이퍼는 `hold_rule_mismatch`로 표시하고 가상 샘플 채점도 하지 않는다.
+- 화면 1(판정 요약): 200장 판정 표, 데모 버튼 4개, 성적표(영역 A 실데이터 집계, B 가상 샘플 채점, C 연결 예정).
+- 화면 2(웨이퍼 상세): 판정과 사유, 사람 확인 지점, 사람이 확인할 입력값, 17점 위치별 z값 막대 그래프, 보고서 초안 자리(12/11 연결 예정).
+
 ## 파일
 
 | 파일 | 내용 |
@@ -26,6 +38,10 @@ pytest -q
 | `pvd_core.py` | 함수 모음. 판정 규칙 상수는 파일 맨 위에 있다. |
 | `profile_data.py` | 실데이터 프로파일을 만들고 기준을 확정한다. |
 | `tests/test_criteria.py` | 합성 데이터로 판정 규칙을 검증한다. 합성 데이터는 메모리에서만 쓰고 `outputs/`에 쓰지 않는다. |
+| `make_sample.py` | 데모용 가상 샘플 200장을 `samples/`에 만든다. |
+| `app_logic.py` | 앱 표시용 데이터 구성(판정 호출, 요약 표, 성적표, 웨이퍼 상세). Streamlit에 의존하지 않는다. |
+| `app.py` | Streamlit 화면. |
+| `tests/test_app.py` | 앱 표시 판정과 `judge_wafer` 일치, 규칙 지문, 규칙 불일치 처리를 검증한다. |
 
 ## 데이터 형식 메모
 

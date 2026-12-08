@@ -1358,5 +1358,20 @@
     "normal_count": 5175,
     "normal_ratio": 0.993663594470046,
     "note": "전수 확인 대비 검토 대상 비율이며 실제 업무시간 측정값이 아님"
+  },
+  "rule_fingerprint": {
+    "value": "5367eb1e5370",
+    "method": "sha256(json.dumps({constants: HOLD_*·JUDGE_*, rules: hold_band·judge_wafer}, sort_keys=True, ensure_ascii=False, separators=(',', ':')))의 앞 12자리",
+    "inputs": [
+      "HOLD_N_BOOT",
+      "HOLD_Q_HIGH",
+      "HOLD_Q_LOW",
+      "HOLD_SEED",
+      "JUDGE_MISSING_HOLD",
+      "JUDGE_MISSING_NOTE",
+      "JUDGE_Z_OUTLIER",
+      "rules.hold_band",
+      "rules.judge_wafer"
+    ]
   }
 }

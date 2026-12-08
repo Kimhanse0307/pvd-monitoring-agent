@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -744,6 +745,11 @@ HUMAN_CHECKPOINTS = {
 SEVERITY = {"anomaly": 4, "hold_missing": 3, "hold_measurement": 2, "hold_borderline": 1, "normal": 0}
 
 
+def z_scores(values, pos_stats: dict) -> np.ndarray:
+    """17점 값을 위치별 기준(position_stats)으로 표준화한 z. 표준편차 0 이하 위치·결측은 NaN."""
+    return _z_scores(values, pos_stats)
+
+
 def _z_scores(values, pos_stats: dict) -> np.ndarray:
     x = np.asarray(values, float)
     if x.shape != (N_POINTS,):
@@ -869,6 +875,18 @@ def summarize_judgements(results: list) -> dict:
 ALERT_SIGMA_K = 3.0              # 방식 A: 학습 구간 지표 B 평균 + 3×표준편차(ddof=1)
 ALERT_NORMAL_TAIL = 0.00135      # 정규분포 가정 시 지표별 기대 초과 비율
 HOLD_DECISIONS = ("hold_borderline", "hold_measurement", "hold_missing")
+
+
+def needs_human_review(decision: str) -> bool:
+    """웨이퍼(또는 지표) 판정이 사람 검토 대상인지. anomaly 또는 hold_* 이면 True.
+
+    실데이터 집계(triage, alert_comparison)와 앱의 '사람 검토 대상' 배지가 모두 이 함수를 쓴다.
+    """
+    if decision == RULE_MISMATCH:
+        return True
+    if decision not in DECISIONS:
+        raise ValueError(f"알 수 없는 판정: {decision!r}")
+    return decision == "anomaly" or decision in HOLD_DECISIONS
 TRIAGE_NOTE = "전수 확인 대비 검토 대상 비율이며 실제 업무시간 측정값이 아님"
 ALERT_DEFINITIONS = {
     "method_A": (f"일반 3σ: 두께·면저항 각각 학습 구간 지표 B의 평균 + {ALERT_SIGMA_K:g}×표준편차(ddof=1)를 한계로, "
@@ -924,7 +942,7 @@ def alert_comparison(b_by_metric: dict, train_mask, results: list) -> dict:
             "anomaly_count": counts["anomaly"],
             "hold_counts": {d: counts[d] for d in HOLD_DECISIONS},
             "hold_total": hold_total,
-            "to_human_count": counts["anomaly"] + hold_total,
+            "to_human_count": sum(1 for d in decisions if needs_human_review(d)),
         },
         "method_A_alarms_by_method_B_decision": cross,
     }
@@ -933,7 +951,7 @@ def alert_comparison(b_by_metric: dict, train_mask, results: list) -> dict:
 def triage(results: list) -> dict:
     n = len(results)
     decisions = [r["wafer_decision"] for r in results]
-    review = sum(1 for d in decisions if d == "anomaly" or d in HOLD_DECISIONS)
+    review = sum(1 for d in decisions if needs_human_review(d))
     normal = decisions.count("normal")
     return {
         "definition": ALERT_DEFINITIONS["triage"],
@@ -943,6 +961,62 @@ def triage(results: list) -> dict:
         "normal_count": int(normal),
         "normal_ratio": normal / n if n else None,
         "note": TRIAGE_NOTE,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 규칙 지문과 불일치 처리
+# ---------------------------------------------------------------------------
+RULE_FINGERPRINT_PREFIXES = ("HOLD_", "JUDGE_")
+RULE_FINGERPRINT_RULES = ("hold_band", "judge_wafer")
+RULE_MISMATCH = "hold_rule_mismatch"
+RULE_MISMATCH_MESSAGE = ("판정 규칙과 기준 파일이 일치하지 않아 판정을 중단했습니다. "
+                         "profile_data.py로 기준 파일을 다시 만들거나 규칙 변경을 승인해야 판정이 재개됩니다.")
+
+
+def rule_fingerprint() -> dict:
+    """현재 코드의 판정 상수(HOLD_*, JUDGE_*)와 rules.hold_band, rules.judge_wafer 로 만든 짧은 해시."""
+    payload = {
+        "constants": {k: CONSTANTS[k] for k in sorted(CONSTANTS) if k.startswith(RULE_FINGERPRINT_PREFIXES)},
+        "rules": {k: RULES[k] for k in RULE_FINGERPRINT_RULES},
+    }
+    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return {
+        "value": hashlib.sha256(text.encode("utf-8")).hexdigest()[:12],
+        "method": "sha256(json.dumps({constants: HOLD_*·JUDGE_*, rules: hold_band·judge_wafer}, "
+                  "sort_keys=True, ensure_ascii=False, separators=(',', ':')))의 앞 12자리",
+        "inputs": sorted(payload["constants"]) + [f"rules.{k}" for k in RULE_FINGERPRINT_RULES],
+    }
+
+
+def rule_check(criteria: dict) -> dict:
+    """criteria.json 에 저장된 지문과 현재 코드의 지문 비교."""
+    stored = (criteria.get("rule_fingerprint") or {}).get("value")
+    current = rule_fingerprint()["value"]
+    return {"match": stored is not None and stored == current, "stored": stored, "current": current}
+
+
+def judge_with_rule_check(thickness_values, resistance_values, criteria: dict, equipment=None,
+                          check: dict | None = None) -> dict:
+    """규칙 지문이 일치하면 judge_wafer 결과, 불일치하면 판정을 중단하고 전부 hold_rule_mismatch.
+
+    불일치 시 정상·이상(normal/anomaly)을 표시하지 않고, 사람 검토 대상으로 넘긴다.
+    check 를 주면 지문 비교를 다시 하지 않는다(여러 웨이퍼를 한 번에 처리할 때).
+    """
+    check = check or rule_check(criteria)
+    if check["match"]:
+        return {**judge_wafer(thickness_values, resistance_values, criteria, equipment), "rule_check": check}
+    blank = {"decision": RULE_MISMATCH, "B": None, "n_points_used": None, "n_missing": None,
+             "max_abs_z": None, "max_abs_z_position": None, "B_without_max": None,
+             "note": "규칙 불일치로 판정 중단"}
+    return {
+        "thickness": dict(blank),
+        "resistance": dict(blank),
+        "wafer_decision": RULE_MISMATCH,
+        "equipment": equipment,
+        "equipment_warning": False,
+        "human_checkpoints": ["규칙 변경 승인 또는 profile_data.py로 기준 파일 재생성"],
+        "rule_check": check,
     }
 
 
