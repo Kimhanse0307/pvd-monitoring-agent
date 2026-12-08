@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 목적
+
+해커톤 과제 02 '서비스 모니터링 에이전트'를 반도체 PVD 공정 데이터로 구현한다.
+
+MVP 흐름: 가상 샘플 데이터 입력 → 17점 균일도 계산 → 기준 초과 판정 → 원인 후보 근거 검색·정리 → 보고서 초안 → 사람 검수.
+
+실데이터(Zenodo AlCu)는 판정 기준 설계와 근거 검증에만 쓰고, 데모 입력은 가상 샘플 데이터다. 기준 설계 단계는 끝났고, 결과는 `outputs/criteria.json`에 있다.
+
+## 명령어
+
+```bash
+pip install -r requirements.txt
+python download_data.py                      # data/에 CSV를 받고 md5를 Zenodo 표기와 대조 (이미 있으면 다시 받지 않음)
+python profile_data.py --csv data/apc_spc_AlCu_inputs_outputs.csv --out outputs   # --force: roles.json 덮어쓰기
+pytest -q
+pytest tests/test_criteria.py::test_same_scale_selects_A -q   # 단일 테스트
+```
+
+Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="utf-8"`, CMD는 `set PYTHONIOENCODING=utf-8`을 설정한다.
+
+## 구조
+
+- `pvd_core.py`는 순수 함수 모음이다. 판정 규칙 상수(`CONSTANTS`)와 규칙 설명 문자열(`RULES`)이 파일 맨 위에 있다. `profile_data.py`는 이 두 가지를 그대로 `criteria.json`에 기록한다. 따라서 규칙을 바꿀 때는 상수와 `RULES` 문자열을 함께 고쳐야 한다.
+- `profile_data.py`의 파이프라인 순서:
+  1. `load_csv`
+  2. `find_columns`
+  3. 기본 프로파일
+  4. `propose_roles`, `leakage_check`
+  5. `train_window`
+  6. `scaling_check`
+  7. 두께와 면저항 각각에 대해 `select_metric`, `compute_metric`, `threshold_check`, `equipment_check`, `label_agreement`
+- 지표 선택은 스케일링 판정에 따라 정해진다. `same_scale`이면 지표 A(`A_cv`, CV)를 쓰고, 그 외에는 지표 B(`B_rel`, 위치별 학습 구간 기준으로 표준화한 뒤 웨이퍼별 표준편차)를 쓴다. 지표 B는 학습 구간 마스크에 의존한다.
+- `scaling_check`는 비저항 / (두께 × 면저항) 비율로 판정한다. 이 비율은 두께 배율과 면저항 배율의 곱만 검증하므로 두 변수는 항상 같은 판정을 받는다.
+- CSV 형식: 1행은 파일명만 있는 제목 줄이고, 헤더는 2행에 `;` 구분자로 있다. `sniff_csv`가 이를 자동으로 판별한다.
+- `outputs/roles.json`은 자동 제안이라 `confirmed=false`로 저장된다. 이미 있으면 사람이 편집한 것일 수 있으므로 `--force` 없이는 덮어쓰지 않는다. 매 실행마다 `leakage_check`를 거친다.
+- 품질 라벨은 문자열 `good`/`bad`다(`quality_overall`만 0/1). 라벨은 규격 이탈 기준이지 균일도가 아니므로 라벨 정합은 참고용으로만 쓴다.
+
+## 지킬 규칙
+
+- 데이터는 세 종류로 구분한다.
+  - 실데이터는 `data/`에 있다. 읽기 전용이며 수정하지 않는다.
+  - 테스트용 합성 데이터는 테스트 코드 안에서 메모리로만 생성한다.
+  - 데모용 가상 샘플 데이터는 `make_sample.py`가 `samples/`에 생성한다. 파일명에 `SYNTHETIC`을 붙이고 `is_synthetic` 컬럼을 둔다.
+- 세 종류를 섞지 않고, 가상 샘플 데이터 결과를 실데이터 결과처럼 표현하지 않는다.
+- 스케일된 변수의 단위, 절대값, 물리적 의미를 해석하지 않는다. 출력 문구에도 쓰지 않는다. APC 입력은 변수별 무작위 배율로 스케일되어 있고, 17점 측정값의 스케일 여부도 확정되지 않았다.
+- 판정 규칙의 숫자(0.01, 1.05, 1, 0.5%, 3배 등)는 결과를 보고 바꾸지 않는다. 바꾸자고 제안할 수는 있지만 사용자 결정이 필요하다.
+- 컬럼명이 예상과 다르면 추측하지 말고 멈추고 보고한다. `find_columns`는 실제 컬럼 목록을 출력하고 `ColumnError`를 낸다.
+- 균일도 기준은 로그 3σ로 확정됐다(두께 UCL 1.701, 면저항 UCL 1.576, `criteria.json`의 `final_threshold`). 사용자 결정 없이 바꾸지 않는다.
+- 17점 스케일링: ratio가 위치 전체에서 일정해 공통 배율로 보이나 판정은 unknown이며, 배율 무관 지표 B를 유지한다.
+- 이상 판정은 코드(통계 기준)로 한다. LLM은 근거 검색과 보고서 문장 작성에만 쓰고, 수치를 만들어내지 않는다.
+- 에이전트는 장비 문제인지 측정 오류인지 판정하지 않고, 재가동 여부도 결정하지 않는다(사람 확인 H4). 근거가 부족하면 판단을 보류하고 추가 확인 사항을 제시한다.
+- API 키 같은 비밀 값은 코드와 저장소에 넣지 않는다.
+- 보고서 문구는 '규격 이탈'이 아니라 '평소 분포 대비 이탈'로 쓴다.
+- 출처 표기: Zenodo DOI 10.5281/zenodo.23442538, CC BY 4.0. 논문 인용은 Mević, Laber & Krivić (2025), https://doi.org/10.3233/FAIA251482 이다.

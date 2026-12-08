@@ -1,0 +1,1238 @@
+{
+  "source": {
+    "csv": "data/apc_spc_AlCu_inputs_outputs.csv",
+    "md5": "e62fe8e15a1fa330588ef1b30765c5fa",
+    "md5_matches_zenodo": true,
+    "zenodo_md5": "e62fe8e15a1fa330588ef1b30765c5fa",
+    "license": "CC BY 4.0",
+    "citation": "Mević, Laber & Krivić (2025), https://doi.org/10.3233/FAIA251482",
+    "zenodo_doi": "10.5281/zenodo.23442538",
+    "load": {
+      "sep": ";",
+      "skiprows": 1,
+      "title_line": "apc_spc_AlCu_inputs_outputs"
+    }
+  },
+  "train_window": {
+    "method": "runstart 시간순 앞 70%",
+    "time_column": "runstart",
+    "parse_success_rate": 1.0,
+    "n_train": 3645,
+    "n_test": 1563,
+    "limitations": [],
+    "train_range": [
+      "2021-07-31 06:51:54",
+      "2024-03-06 13:53:41"
+    ],
+    "test_range": [
+      "2024-03-06 13:55:07",
+      "2025-05-31 17:04:14"
+    ]
+  },
+  "missing_rule": "17점 중 15점 이상 있으면 있는 점으로 계산, 14점 이하면 NaN",
+  "constants": {
+    "N_POINTS": 17,
+    "MIN_VALID_POINTS": 15,
+    "TRAIN_FRACTION": 0.7,
+    "TIME_PARSE_MIN_RATE": 0.9,
+    "SCALE_REL_STD_MAX": 0.01,
+    "SAME_SCALE_TOL": 0.01,
+    "PER_POSITION_MAXMIN": 1.05,
+    "SIGMA_K": 3.0,
+    "SKEW_MAX": 1.0,
+    "TRAIN_EXCEED_MAX": 0.005,
+    "ALT_QUANTILE": 0.99865,
+    "DRIFT_FACTOR": 3.0,
+    "EQUIP_FACTOR": 3.0
+  },
+  "rules": {
+    "missing": "17점 중 15점 이상 있으면 있는 점으로 계산, 14점 이하면 NaN",
+    "scaling": "비율 = 비저항/(두께×면저항), 위치별 중앙값과 상대표준편차(std/|mean|). 모든 위치 상대표준편차 < 0.01 이고 중앙값이 모두 1±0.01 → same_scale(지표 A); 모든 위치 상대표준편차 < 0.01 이고 중앙값 최대/최소 > 1.05 → per_position_scale(지표 B); 그 외 → unknown(지표 B, 배율 영향을 받지 않는 쪽을 보수적으로 선택)",
+    "threshold": "균일도는 클수록 나쁨 → 위쪽 한계만. UCL = 학습 평균 + 3×학습 표준편차(ddof=1). |학습 왜도| < 1 이고 학습 초과율 ≤ 0.5% → keep_3sigma, 아니면 review (대안: 로그 변환 후 3σ, 학습 구간 0.99865 분위수). 초과 0건은 정상으로 봄",
+    "drift": "평가 초과율 ≥ 3 × 학습 초과율 → drift_suspected. 학습 초과가 0건이면 기준율을 1/n_train 으로 둠(0×3=0 비교로 항상 참이 되는 것을 막기 위함)",
+    "equipment": "전체 UCL 기준, 장비별 초과율(학습+평가 전체 행) ≥ 3 × 전체 초과율 → per_equipment_review. 전체 초과가 0건이면 기준율을 1/n 으로 둠"
+  },
+  "thickness": {
+    "scaling_verdict": "unknown",
+    "metric": "B_rel",
+    "metric_definition": "B_rel: 위치별 학습 구간 평균·표준편차로 표준화 후 웨이퍼별 std(ddof=1)",
+    "evidence": {
+      "ratio_median_by_pos": [
+        1.4722785067943778,
+        1.4722737967511785,
+        1.4722785067943711,
+        1.4722776032403773,
+        1.4722748813882165,
+        1.4722751924884823,
+        1.4722757181977972,
+        1.4722834626024652,
+        1.4722820896704771,
+        1.4722754239744036,
+        1.4722785067943671,
+        1.472286234252356,
+        1.4722739810924104,
+        1.4722636729885008,
+        1.4722691292839971,
+        1.4722684178007528,
+        1.4722640168464718
+      ],
+      "ratio_rel_std_by_pos": [
+        0.0039313626402542046,
+        0.003157958559513853,
+        0.0028051131352729458,
+        0.0024125043603592,
+        0.002590648693361463,
+        0.002910678046008141,
+        0.003086518386939742,
+        0.0031133085504816286,
+        0.003051885586097215,
+        0.002842056725356153,
+        0.003010425049595014,
+        0.0030844340426377285,
+        0.003280991203574335,
+        0.003349495188193256,
+        0.0031013285526044388,
+        0.003042011782347021,
+        0.0032264817727152314
+      ],
+      "ratio_rel_std_max": 0.0039313626402542046,
+      "ratio_median_max_min": 1.000015324200596,
+      "ratio_rel_iqr_by_pos_reference": [
+        0.0003299749385487746,
+        0.00025567735603762137,
+        0.00022368910566745873,
+        0.00020742143592189995,
+        0.00020496094082579446,
+        0.00021388168805660976,
+        0.0002152648585676386,
+        0.00023679573636359205,
+        0.0002846200702301499,
+        0.00033136162665411327,
+        0.00039864306559503484,
+        0.0004123544264552999,
+        0.0004098050582617441,
+        0.00042546327180402823,
+        0.0004184407007749074,
+        0.00040398481469782686,
+        0.00040934073031375365
+      ],
+      "profile_mean_by_pos": [
+        153.1583612039163,
+        150.49894721850418,
+        148.57980080748317,
+        147.12140169095522,
+        146.8988135470911,
+        147.89161870601296,
+        148.98354840639593,
+        150.48783514180332,
+        152.17183320806862,
+        153.39549227449095,
+        155.03139088107434,
+        155.00207003792661,
+        154.94486766370702,
+        155.54792767405527,
+        155.53711520925592,
+        155.4274866270118,
+        154.9211160770818
+      ],
+      "profile_max_min_ratio": 1.0588780393668158,
+      "scaling_rule": "비율 = 비저항/(두께×면저항), 위치별 중앙값과 상대표준편차(std/|mean|). 모든 위치 상대표준편차 < 0.01 이고 중앙값이 모두 1±0.01 → same_scale(지표 A); 모든 위치 상대표준편차 < 0.01 이고 중앙값 최대/최소 > 1.05 → per_position_scale(지표 B); 그 외 → unknown(지표 B, 배율 영향을 받지 않는 쪽을 보수적으로 선택)",
+      "limitations": [
+        "비율 검사는 두께·면저항 배율의 곱만 검증함. 두 배율이 서로 상쇄되면 구분 불가"
+      ]
+    },
+    "missing": {
+      "n_insufficient_points": 0,
+      "n_metric_nan": 0
+    },
+    "metric_summary": {
+      "train_quantiles": {
+        "0.5": 0.5251687883753947,
+        "0.9": 0.8903487409253249,
+        "0.99": 1.1934201894165217,
+        "0.999": 1.3769907101033434
+      }
+    },
+    "threshold": {
+      "decision": "review",
+      "rule": "균일도는 클수록 나쁨 → 위쪽 한계만. UCL = 학습 평균 + 3×학습 표준편차(ddof=1). |학습 왜도| < 1 이고 학습 초과율 ≤ 0.5% → keep_3sigma, 아니면 review (대안: 로그 변환 후 3σ, 학습 구간 0.99865 분위수). 초과 0건은 정상으로 봄",
+      "ucl": 1.236930620841747,
+      "train_mean": 0.5716805396546774,
+      "train_std": 0.2217500270623565,
+      "n_train": 3645,
+      "n_test": 1563,
+      "skew_train": 0.7934266632139326,
+      "exceed_rate_train": 0.006310013717421125,
+      "exceed_rate_test": 0.0012795905310300703,
+      "exceed_count_train": 23,
+      "exceed_count_test": 2,
+      "alternatives": {
+        "log_3sigma": {
+          "ucl": 1.700968731434508,
+          "log_mean": -0.6331934903987089,
+          "log_std": 0.38813047372762244,
+          "skew_train_log": -0.09388035797796393,
+          "exceed_rate_train": 0.00027434842249657066,
+          "exceed_rate_test": 0.0
+        },
+        "quantile_99_865": {
+          "ucl": 1.358145593316296,
+          "quantile": 0.99865,
+          "exceed_rate_train": 0.0013717421124828531,
+          "exceed_rate_test": 0.0
+        }
+      },
+      "drift_rule": "평가 초과율 ≥ 3 × 학습 초과율 → drift_suspected. 학습 초과가 0건이면 기준율을 1/n_train 으로 둠(0×3=0 비교로 항상 참이 되는 것을 막기 위함)",
+      "drift_reference_rate": 0.006310013717421125,
+      "drift_suspected": false,
+      "per_equipment_review": true
+    },
+    "equipment": {
+      "rule": "전체 UCL 기준, 장비별 초과율(학습+평가 전체 행) ≥ 3 × 전체 초과율 → per_equipment_review. 전체 초과가 0건이면 기준율을 1/n 으로 둠",
+      "overall_exceed_rate": 0.004800307219662059,
+      "reference_rate": 0.004800307219662059,
+      "per_equipment": [
+        {
+          "equipment": "equipment_1",
+          "n": 423,
+          "n_train": 319,
+          "train_mean": 0.543395583669877,
+          "exceed_rate": 0.01182033096926714,
+          "exceed_count": 5,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_10",
+          "n": 190,
+          "n_train": 76,
+          "train_mean": 0.6323397349137675,
+          "exceed_rate": 0.005263157894736842,
+          "exceed_count": 1,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_11",
+          "n": 315,
+          "n_train": 291,
+          "train_mean": 0.5412369214607415,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_12",
+          "n": 261,
+          "n_train": 139,
+          "train_mean": 0.8016558367380037,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_13",
+          "n": 431,
+          "n_train": 313,
+          "train_mean": 0.5735254243957606,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_14",
+          "n": 440,
+          "n_train": 315,
+          "train_mean": 0.5370904568945809,
+          "exceed_rate": 0.0022727272727272726,
+          "exceed_count": 1,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_15",
+          "n": 400,
+          "n_train": 278,
+          "train_mean": 0.7629474946965287,
+          "exceed_rate": 0.0275,
+          "exceed_count": 11,
+          "flag": true
+        },
+        {
+          "equipment": "equipment_16",
+          "n": 264,
+          "n_train": 149,
+          "train_mean": 0.4828797238263654,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_2",
+          "n": 420,
+          "n_train": 312,
+          "train_mean": 0.5836437384081827,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_3",
+          "n": 313,
+          "n_train": 285,
+          "train_mean": 0.6468740588371983,
+          "exceed_rate": 0.006389776357827476,
+          "exceed_count": 2,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_4",
+          "n": 257,
+          "n_train": 132,
+          "train_mean": 0.47082689466720345,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_5",
+          "n": 205,
+          "n_train": 87,
+          "train_mean": 0.45733314675698017,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_6",
+          "n": 188,
+          "n_train": 74,
+          "train_mean": 0.4808836322371791,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_7",
+          "n": 307,
+          "n_train": 281,
+          "train_mean": 0.5217295990357246,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_8",
+          "n": 382,
+          "n_train": 278,
+          "train_mean": 0.5677486134232397,
+          "exceed_rate": 0.013089005235602094,
+          "exceed_count": 5,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_9",
+          "n": 412,
+          "n_train": 316,
+          "train_mean": 0.48190002768968704,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        }
+      ],
+      "flagged": [
+        "equipment_15"
+      ],
+      "per_equipment_review": true,
+      "column": "equipment"
+    },
+    "label_agreement": {
+      "note": "참고용. 품질 라벨은 비공개 허용 한계 기준의 규격 이탈(17점 중 하나라도 벗어나면 Bad)이며 균일도가 아니다. 낮은 일치도는 균일도 기준의 오류를 뜻하지 않는다.",
+      "n": 5208,
+      "roc_auc": 0.8425551706440852,
+      "crosstab": {
+        "ucl_exceed": {
+          "good": 25,
+          "bad": 0
+        },
+        "within_ucl": {
+          "good": 5171,
+          "bad": 12
+        }
+      },
+      "label_column": "quality_thickness",
+      "label_encoding": "문자열 ['bad', 'good']",
+      "n_label_uninterpretable": 0
+    },
+    "final_threshold": {
+      "method": "log_3sigma",
+      "ucl": 1.700968731434508,
+      "log_mean": -0.6331934903987089,
+      "log_std": 0.38813047372762244,
+      "selection_rule": "로그 변환 후 학습 구간 |왜도|<0.5 이고 로그 3σ 초과율 ≤0.5% 이면 로그 3σ, 아니면 상위 0.135% 분위수",
+      "selected_by": "human",
+      "selected_at": "2026-12-08",
+      "hold_band": {
+        "lower": 1.6578940694390965,
+        "upper": 1.7457240593006131,
+        "method": "학습 구간 지표 B를 복원추출 부트스트랩 1000회(numpy default_rng(42).integers) 재표본추출, 매회 로그 3σ UCL = exp(log_mean + 3×log_std(ddof=1)) 계산. 2.5%·97.5% 분위수를 hold_band lower/upper 로. position_stats(표준화 기준)는 고정하고 지표 값만 재표본추출",
+        "n_boot": 1000,
+        "seed": 42,
+        "n_train": 3645
+      }
+    },
+    "position_stats": {
+      "mean": [
+        153.70137697292805,
+        150.9435788135845,
+        148.9967965397124,
+        147.4581494904241,
+        147.02504669441277,
+        148.0006370257391,
+        149.19712048521768,
+        150.75138013590302,
+        152.47987557879154,
+        153.62807748814353,
+        155.04791348018793,
+        154.95412455453783,
+        154.96039477671178,
+        155.7050445154385,
+        155.82226073705587,
+        155.4887680167316,
+        154.89756244996062
+      ],
+      "std": [
+        5.558354067500007,
+        4.055876473682031,
+        3.36513918437753,
+        2.7586317653353976,
+        2.4077877362695785,
+        2.646084066244228,
+        2.9934995487918417,
+        3.1723788702065367,
+        3.126133984534955,
+        3.063664512461527,
+        3.0104811746705686,
+        2.983678071204684,
+        2.972303348781994,
+        3.1926475192342347,
+        3.1160799465084708,
+        3.016420811286359,
+        2.990776765487223
+      ],
+      "missing_rate": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "n_train_rows": 3645,
+      "n_rows_used_for_mean_std": 3645,
+      "note": "평균·표준편차는 학습 구간 중 15점 이상 행, 결측률은 학습 구간 전체 행 기준. std는 ddof=1. 스케일 여부 미확정 값이므로 절대값을 해석하지 말 것"
+    }
+  },
+  "resistance": {
+    "scaling_verdict": "unknown",
+    "metric": "B_rel",
+    "metric_definition": "B_rel: 위치별 학습 구간 평균·표준편차로 표준화 후 웨이퍼별 std(ddof=1)",
+    "evidence": {
+      "ratio_median_by_pos": [
+        1.4722785067943778,
+        1.4722737967511785,
+        1.4722785067943711,
+        1.4722776032403773,
+        1.4722748813882165,
+        1.4722751924884823,
+        1.4722757181977972,
+        1.4722834626024652,
+        1.4722820896704771,
+        1.4722754239744036,
+        1.4722785067943671,
+        1.472286234252356,
+        1.4722739810924104,
+        1.4722636729885008,
+        1.4722691292839971,
+        1.4722684178007528,
+        1.4722640168464718
+      ],
+      "ratio_rel_std_by_pos": [
+        0.0039313626402542046,
+        0.003157958559513853,
+        0.0028051131352729458,
+        0.0024125043603592,
+        0.002590648693361463,
+        0.002910678046008141,
+        0.003086518386939742,
+        0.0031133085504816286,
+        0.003051885586097215,
+        0.002842056725356153,
+        0.003010425049595014,
+        0.0030844340426377285,
+        0.003280991203574335,
+        0.003349495188193256,
+        0.0031013285526044388,
+        0.003042011782347021,
+        0.0032264817727152314
+      ],
+      "ratio_rel_std_max": 0.0039313626402542046,
+      "ratio_median_max_min": 1.000015324200596,
+      "ratio_rel_iqr_by_pos_reference": [
+        0.0003299749385487746,
+        0.00025567735603762137,
+        0.00022368910566745873,
+        0.00020742143592189995,
+        0.00020496094082579446,
+        0.00021388168805660976,
+        0.0002152648585676386,
+        0.00023679573636359205,
+        0.0002846200702301499,
+        0.00033136162665411327,
+        0.00039864306559503484,
+        0.0004123544264552999,
+        0.0004098050582617441,
+        0.00042546327180402823,
+        0.0004184407007749074,
+        0.00040398481469782686,
+        0.00040934073031375365
+      ],
+      "profile_mean_by_pos": [
+        0.002874974341976893,
+        0.002931136198426759,
+        0.002969238445681248,
+        0.003002354852852461,
+        0.0030138425097235993,
+        0.0029885529175621216,
+        0.002961876740018018,
+        0.0029335719026360894,
+        0.0029054714491441027,
+        0.002883850275813331,
+        0.002851526341918807,
+        0.002841669481979401,
+        0.002831703435969511,
+        0.0028168807469170424,
+        0.00281996515626755,
+        0.002831105826800819,
+        0.0028323624380176926
+      ],
+      "profile_max_min_ratio": 1.0699219386628713,
+      "scaling_rule": "비율 = 비저항/(두께×면저항), 위치별 중앙값과 상대표준편차(std/|mean|). 모든 위치 상대표준편차 < 0.01 이고 중앙값이 모두 1±0.01 → same_scale(지표 A); 모든 위치 상대표준편차 < 0.01 이고 중앙값 최대/최소 > 1.05 → per_position_scale(지표 B); 그 외 → unknown(지표 B, 배율 영향을 받지 않는 쪽을 보수적으로 선택)",
+      "limitations": [
+        "비율 검사는 두께·면저항 배율의 곱만 검증함. 두 배율이 서로 상쇄되면 구분 불가"
+      ]
+    },
+    "missing": {
+      "n_insufficient_points": 0,
+      "n_metric_nan": 0
+    },
+    "metric_summary": {
+      "train_quantiles": {
+        "0.5": 0.5051866675229086,
+        "0.9": 0.8410038178291435,
+        "0.99": 1.1423559267229315,
+        "0.999": 1.2775593790993545
+      }
+    },
+    "threshold": {
+      "decision": "review",
+      "rule": "균일도는 클수록 나쁨 → 위쪽 한계만. UCL = 학습 평균 + 3×학습 표준편차(ddof=1). |학습 왜도| < 1 이고 학습 초과율 ≤ 0.5% → keep_3sigma, 아니면 review (대안: 로그 변환 후 3σ, 학습 구간 0.99865 분위수). 초과 0건은 정상으로 봄",
+      "ucl": 1.1680725423088094,
+      "train_mean": 0.5468092023793022,
+      "train_std": 0.20708777997650238,
+      "n_train": 3645,
+      "n_test": 1563,
+      "skew_train": 0.8206737735997214,
+      "exceed_rate_train": 0.007956104252400549,
+      "exceed_rate_test": 0.0025591810620601407,
+      "exceed_count_train": 29,
+      "exceed_count_test": 4,
+      "alternatives": {
+        "log_3sigma": {
+          "ucl": 1.5757894030846082,
+          "log_mean": -0.6735633685302894,
+          "log_std": 0.3761065745175478,
+          "skew_train_log": -0.05293605081950869,
+          "exceed_rate_train": 0.00027434842249657066,
+          "exceed_rate_test": 0.0
+        },
+        "quantile_99_865": {
+          "ucl": 1.2748067853727771,
+          "quantile": 0.99865,
+          "exceed_rate_train": 0.0013717421124828531,
+          "exceed_rate_test": 0.0006397952655150352
+        }
+      },
+      "drift_rule": "평가 초과율 ≥ 3 × 학습 초과율 → drift_suspected. 학습 초과가 0건이면 기준율을 1/n_train 으로 둠(0×3=0 비교로 항상 참이 되는 것을 막기 위함)",
+      "drift_reference_rate": 0.007956104252400549,
+      "drift_suspected": false,
+      "per_equipment_review": true
+    },
+    "equipment": {
+      "rule": "전체 UCL 기준, 장비별 초과율(학습+평가 전체 행) ≥ 3 × 전체 초과율 → per_equipment_review. 전체 초과가 0건이면 기준율을 1/n 으로 둠",
+      "overall_exceed_rate": 0.006336405529953917,
+      "reference_rate": 0.006336405529953917,
+      "per_equipment": [
+        {
+          "equipment": "equipment_1",
+          "n": 423,
+          "n_train": 319,
+          "train_mean": 0.5140477250656945,
+          "exceed_rate": 0.014184397163120567,
+          "exceed_count": 6,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_10",
+          "n": 190,
+          "n_train": 76,
+          "train_mean": 0.6004981268895319,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_11",
+          "n": 315,
+          "n_train": 291,
+          "train_mean": 0.5165809895936343,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_12",
+          "n": 261,
+          "n_train": 139,
+          "train_mean": 0.7564739985687997,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_13",
+          "n": 431,
+          "n_train": 313,
+          "train_mean": 0.5325502826286185,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_14",
+          "n": 440,
+          "n_train": 315,
+          "train_mean": 0.5082238963635348,
+          "exceed_rate": 0.011363636363636364,
+          "exceed_count": 5,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_15",
+          "n": 400,
+          "n_train": 278,
+          "train_mean": 0.7587391926790787,
+          "exceed_rate": 0.035,
+          "exceed_count": 14,
+          "flag": true
+        },
+        {
+          "equipment": "equipment_16",
+          "n": 264,
+          "n_train": 149,
+          "train_mean": 0.4873048474353949,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_2",
+          "n": 420,
+          "n_train": 312,
+          "train_mean": 0.5537005820072096,
+          "exceed_rate": 0.004761904761904762,
+          "exceed_count": 2,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_3",
+          "n": 313,
+          "n_train": 285,
+          "train_mean": 0.6153043239880133,
+          "exceed_rate": 0.006389776357827476,
+          "exceed_count": 2,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_4",
+          "n": 257,
+          "n_train": 132,
+          "train_mean": 0.4611677230240947,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_5",
+          "n": 205,
+          "n_train": 87,
+          "train_mean": 0.46666716298437144,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_6",
+          "n": 188,
+          "n_train": 74,
+          "train_mean": 0.47084855607489,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_7",
+          "n": 307,
+          "n_train": 281,
+          "train_mean": 0.49969368607705594,
+          "exceed_rate": 0.003257328990228013,
+          "exceed_count": 1,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_8",
+          "n": 382,
+          "n_train": 278,
+          "train_mean": 0.5442747791063113,
+          "exceed_rate": 0.007853403141361256,
+          "exceed_count": 3,
+          "flag": false
+        },
+        {
+          "equipment": "equipment_9",
+          "n": 412,
+          "n_train": 316,
+          "train_mean": 0.4479532254425728,
+          "exceed_rate": 0.0,
+          "exceed_count": 0,
+          "flag": false
+        }
+      ],
+      "flagged": [
+        "equipment_15"
+      ],
+      "per_equipment_review": true,
+      "column": "equipment"
+    },
+    "label_agreement": {
+      "note": "참고용. 품질 라벨은 비공개 허용 한계 기준의 규격 이탈(17점 중 하나라도 벗어나면 Bad)이며 균일도가 아니다. 낮은 일치도는 균일도 기준의 오류를 뜻하지 않는다.",
+      "n": 5208,
+      "roc_auc": 0.8236463021701792,
+      "crosstab": {
+        "ucl_exceed": {
+          "good": 29,
+          "bad": 4
+        },
+        "within_ucl": {
+          "good": 5117,
+          "bad": 58
+        }
+      },
+      "label_column": "quality_resistance",
+      "label_encoding": "문자열 ['bad', 'good']",
+      "n_label_uninterpretable": 0
+    },
+    "final_threshold": {
+      "method": "log_3sigma",
+      "ucl": 1.5757894030846082,
+      "log_mean": -0.6735633685302894,
+      "log_std": 0.3761065745175478,
+      "selection_rule": "로그 변환 후 학습 구간 |왜도|<0.5 이고 로그 3σ 초과율 ≤0.5% 이면 로그 3σ, 아니면 상위 0.135% 분위수",
+      "selected_by": "human",
+      "selected_at": "2026-12-08",
+      "hold_band": {
+        "lower": 1.5392709553934159,
+        "upper": 1.6186735972062718,
+        "method": "학습 구간 지표 B를 복원추출 부트스트랩 1000회(numpy default_rng(42).integers) 재표본추출, 매회 로그 3σ UCL = exp(log_mean + 3×log_std(ddof=1)) 계산. 2.5%·97.5% 분위수를 hold_band lower/upper 로. position_stats(표준화 기준)는 고정하고 지표 값만 재표본추출",
+        "n_boot": 1000,
+        "seed": 42,
+        "n_train": 3645
+      }
+    },
+    "position_stats": {
+      "mean": [
+        0.002865023321663987,
+        0.002922330738959618,
+        0.002960543548883276,
+        0.0029957175772508107,
+        0.0030120182377549342,
+        0.00298715696846217,
+        0.0029589632270234974,
+        0.002929741846110927,
+        0.0029010831408368184,
+        0.0028800978655943083,
+        0.002850511453372127,
+        0.0028413745670178956,
+        0.002831377705760871,
+        0.002813916440005433,
+        0.0028149529623705165,
+        0.0028290292914039893,
+        0.0028317332989985984
+      ],
+      "std": [
+        0.00011068175845477296,
+        8.35485249604482e-05,
+        7.466755882737254e-05,
+        6.32003497407992e-05,
+        5.711740608130647e-05,
+        6.171437422876123e-05,
+        6.75103749876198e-05,
+        6.864095948305774e-05,
+        6.640761857824124e-05,
+        6.38062700495577e-05,
+        5.996457780399482e-05,
+        5.8848981717727195e-05,
+        5.8465652048282884e-05,
+        6.137356660674474e-05,
+        6.044080436916195e-05,
+        5.824622503019181e-05,
+        5.8387602330468944e-05
+      ],
+      "missing_rate": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "n_train_rows": 3645,
+      "n_rows_used_for_mean_std": 3645,
+      "note": "평균·표준편차는 학습 구간 중 15점 이상 행, 결측률은 학습 구간 전체 행 기준. std는 ddof=1. 스케일 여부 미확정 값이므로 절대값을 해석하지 말 것"
+    }
+  },
+  "wording_rule": "보고서에는 '규격 이탈'이 아니라 '평소 분포 대비 이탈'로 표현",
+  "created_at": "2026-12-08T06:50:15+00:00",
+  "notes": [
+    "스케일링: ratio가 17개 위치 모두 약 1.4723으로 일정해 공통 배율로 보이나, 판정 규칙이 공통 상수(≠1) 경우를 다루지 못해 unknown으로 판정됨. 배율 무관 지표 B를 보수적으로 유지.",
+    "장비별: 장비별 임계값 적용 여부는 로그 3σ 기준 재점검 후 결정."
+  ],
+  "equipment_check_final": {
+    "rules": {
+      "rule_A": "장비별 학습 구간 유효 표본 수 n_train, 기대 초과 건수 = n_train × 0.00135. 기대 초과 건수 ≥ 5 인 장비가 하나라도 있으면 per_equipment_threshold_feasible=true, 없으면 false",
+      "rule_B": "주의 기준 = 학습 구간 전체 지표의 0.95 분위수(P95, numpy 기본 선형 보간). 장비별 전체 구간(학습+평가) 유효 표본 n, P95 초과(>) 건수 k. 단측 이항검정 H0 p=0.05, H1 p>0.05 (scipy.stats.binomtest, alternative='greater'). alpha = 0.05 / 장비 수 (본페로니). p값 < alpha 인 장비를 경고 대상으로",
+      "reference": "참고용: 확정 기준(final_threshold.ucl) 초과(>) 건수를 장비별 전체 구간에서 집계"
+    },
+    "constants": {
+      "EXPECTED_RATE": 0.00135,
+      "MIN_EXPECTED": 5,
+      "WARN_QUANTILE": 0.95,
+      "BINOM_P0": 0.05,
+      "ALPHA_FAMILY": 0.05,
+      "N_EQUIPMENT": 16
+    },
+    "equipment_column": "equipment",
+    "train_window": "runstart 시간순 앞 70%",
+    "thickness": {
+      "per_equipment_threshold_feasible": false,
+      "p95": 0.9854902460388905,
+      "alpha": 0.003125,
+      "n_equipment": 16,
+      "final_ucl": 1.700968731434508,
+      "warning_equipment": [
+        "equipment_12",
+        "equipment_14",
+        "equipment_15"
+      ],
+      "per_equipment": [
+        {
+          "equipment": "equipment_1",
+          "n_train": 319,
+          "expected_exceed": 0.43065000000000003,
+          "n": 423,
+          "p95_exceed_count": 21,
+          "p95_exceed_ratio": 0.04964539007092199,
+          "p_value": 0.5445341048079,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_10",
+          "n_train": 76,
+          "expected_exceed": 0.10260000000000001,
+          "n": 190,
+          "p95_exceed_count": 2,
+          "p95_exceed_ratio": 0.010526315789473684,
+          "p_value": 0.9993560121257465,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_11",
+          "n_train": 291,
+          "expected_exceed": 0.39285000000000003,
+          "n": 315,
+          "p95_exceed_count": 13,
+          "p95_exceed_ratio": 0.04126984126984127,
+          "p_value": 0.7965769887090431,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_12",
+          "n_train": 139,
+          "expected_exceed": 0.18765,
+          "n": 261,
+          "p95_exceed_count": 34,
+          "p95_exceed_ratio": 0.13026819923371646,
+          "p_value": 4.032057677822171e-07,
+          "warning": true,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_13",
+          "n_train": 313,
+          "expected_exceed": 0.42255000000000004,
+          "n": 431,
+          "p95_exceed_count": 3,
+          "p95_exceed_ratio": 0.0069605568445475635,
+          "p_value": 0.9999999297556244,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_14",
+          "n_train": 315,
+          "expected_exceed": 0.42525,
+          "n": 440,
+          "p95_exceed_count": 47,
+          "p95_exceed_ratio": 0.10681818181818181,
+          "p_value": 1.1467887604097804e-06,
+          "warning": true,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_15",
+          "n_train": 278,
+          "expected_exceed": 0.3753,
+          "n": 400,
+          "p95_exceed_count": 87,
+          "p95_exceed_ratio": 0.2175,
+          "p_value": 3.908224044536632e-31,
+          "warning": true,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_16",
+          "n_train": 149,
+          "expected_exceed": 0.20115000000000002,
+          "n": 264,
+          "p95_exceed_count": 4,
+          "p95_exceed_ratio": 0.015151515151515152,
+          "p_value": 0.9992725115896932,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_2",
+          "n_train": 312,
+          "expected_exceed": 0.4212,
+          "n": 420,
+          "p95_exceed_count": 8,
+          "p95_exceed_ratio": 0.01904761904761905,
+          "p_value": 0.999692646349693,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_3",
+          "n_train": 285,
+          "expected_exceed": 0.38475000000000004,
+          "n": 313,
+          "p95_exceed_count": 22,
+          "p95_exceed_ratio": 0.07028753993610223,
+          "p_value": 0.06995002084125806,
+          "warning": false,
+          "final_ucl_exceed_count": 1
+        },
+        {
+          "equipment": "equipment_4",
+          "n_train": 132,
+          "expected_exceed": 0.1782,
+          "n": 257,
+          "p95_exceed_count": 0,
+          "p95_exceed_ratio": 0.0,
+          "p_value": 1.0,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_5",
+          "n_train": 87,
+          "expected_exceed": 0.11745000000000001,
+          "n": 205,
+          "p95_exceed_count": 0,
+          "p95_exceed_ratio": 0.0,
+          "p_value": 1.0,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_6",
+          "n_train": 74,
+          "expected_exceed": 0.0999,
+          "n": 188,
+          "p95_exceed_count": 0,
+          "p95_exceed_ratio": 0.0,
+          "p_value": 1.0,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_7",
+          "n_train": 281,
+          "expected_exceed": 0.37935,
+          "n": 307,
+          "p95_exceed_count": 3,
+          "p95_exceed_ratio": 0.009771986970684038,
+          "p_value": 0.9999786565097526,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_8",
+          "n_train": 278,
+          "expected_exceed": 0.3753,
+          "n": 382,
+          "p95_exceed_count": 12,
+          "p95_exceed_ratio": 0.031413612565445025,
+          "p_value": 0.9700757098671721,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_9",
+          "n_train": 316,
+          "expected_exceed": 0.42660000000000003,
+          "n": 412,
+          "p95_exceed_count": 0,
+          "p95_exceed_ratio": 0.0,
+          "p_value": 1.0,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        }
+      ],
+      "metric": "B_rel"
+    },
+    "resistance": {
+      "per_equipment_threshold_feasible": false,
+      "p95": 0.937607800303499,
+      "alpha": 0.003125,
+      "n_equipment": 16,
+      "final_ucl": 1.5757894030846082,
+      "warning_equipment": [
+        "equipment_12",
+        "equipment_14",
+        "equipment_15"
+      ],
+      "per_equipment": [
+        {
+          "equipment": "equipment_1",
+          "n_train": 319,
+          "expected_exceed": 0.43065000000000003,
+          "n": 423,
+          "p95_exceed_count": 24,
+          "p95_exceed_ratio": 0.05673758865248227,
+          "p_value": 0.2916921868349571,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_10",
+          "n_train": 76,
+          "expected_exceed": 0.10260000000000001,
+          "n": 190,
+          "p95_exceed_count": 4,
+          "p95_exceed_ratio": 0.021052631578947368,
+          "p_value": 0.9868403323988498,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_11",
+          "n_train": 291,
+          "expected_exceed": 0.39285000000000003,
+          "n": 315,
+          "p95_exceed_count": 11,
+          "p95_exceed_ratio": 0.03492063492063492,
+          "p_value": 0.9190942206927388,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_12",
+          "n_train": 139,
+          "expected_exceed": 0.18765,
+          "n": 261,
+          "p95_exceed_count": 30,
+          "p95_exceed_ratio": 0.11494252873563218,
+          "p_value": 2.272602380646959e-05,
+          "warning": true,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_13",
+          "n_train": 313,
+          "expected_exceed": 0.42255000000000004,
+          "n": 431,
+          "p95_exceed_count": 6,
+          "p95_exceed_ratio": 0.013921113689095127,
+          "p_value": 0.9999844681445775,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_14",
+          "n_train": 315,
+          "expected_exceed": 0.42525,
+          "n": 440,
+          "p95_exceed_count": 48,
+          "p95_exceed_ratio": 0.10909090909090909,
+          "p_value": 4.862710531733867e-07,
+          "warning": true,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_15",
+          "n_train": 278,
+          "expected_exceed": 0.3753,
+          "n": 400,
+          "p95_exceed_count": 88,
+          "p95_exceed_ratio": 0.22,
+          "p_value": 7.292289153164986e-32,
+          "warning": true,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_16",
+          "n_train": 149,
+          "expected_exceed": 0.20115000000000002,
+          "n": 264,
+          "p95_exceed_count": 4,
+          "p95_exceed_ratio": 0.015151515151515152,
+          "p_value": 0.9992725115896932,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_2",
+          "n_train": 312,
+          "expected_exceed": 0.4212,
+          "n": 420,
+          "p95_exceed_count": 10,
+          "p95_exceed_ratio": 0.023809523809523808,
+          "p_value": 0.9977069867265609,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_3",
+          "n_train": 285,
+          "expected_exceed": 0.38475000000000004,
+          "n": 313,
+          "p95_exceed_count": 17,
+          "p95_exceed_ratio": 0.054313099041533544,
+          "p_value": 0.3984354015139471,
+          "warning": false,
+          "final_ucl_exceed_count": 1
+        },
+        {
+          "equipment": "equipment_4",
+          "n_train": 132,
+          "expected_exceed": 0.1782,
+          "n": 257,
+          "p95_exceed_count": 0,
+          "p95_exceed_ratio": 0.0,
+          "p_value": 1.0,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_5",
+          "n_train": 87,
+          "expected_exceed": 0.11745000000000001,
+          "n": 205,
+          "p95_exceed_count": 2,
+          "p95_exceed_ratio": 0.00975609756097561,
+          "p_value": 0.999680233103725,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_6",
+          "n_train": 74,
+          "expected_exceed": 0.0999,
+          "n": 188,
+          "p95_exceed_count": 1,
+          "p95_exceed_ratio": 0.005319148936170213,
+          "p_value": 0.9999351309116844,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_7",
+          "n_train": 281,
+          "expected_exceed": 0.37935,
+          "n": 307,
+          "p95_exceed_count": 1,
+          "p95_exceed_ratio": 0.003257328990228013,
+          "p_value": 0.9999998550738272,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_8",
+          "n_train": 278,
+          "expected_exceed": 0.3753,
+          "n": 382,
+          "p95_exceed_count": 13,
+          "p95_exceed_ratio": 0.034031413612565446,
+          "p_value": 0.9464166362177384,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        },
+        {
+          "equipment": "equipment_9",
+          "n_train": 316,
+          "expected_exceed": 0.42660000000000003,
+          "n": 412,
+          "p95_exceed_count": 1,
+          "p95_exceed_ratio": 0.0024271844660194173,
+          "p_value": 0.9999999993360653,
+          "warning": false,
+          "final_ucl_exceed_count": 0
+        }
+      ],
+      "metric": "B_rel"
+    }
+  }
+}
