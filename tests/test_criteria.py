@@ -214,3 +214,19 @@ def test_bootstrap_hold_band_reproducible():
     train = np.ones(500, bool)
     a, b = pc.bootstrap_hold_band(m, train), pc.bootstrap_hold_band(m, train)
     assert a == b and a["lower"] < a["upper"]
+
+
+def test_judge_dataset_counts():
+    c = _toy_criteria()
+    T = np.vstack([_wafer_with_B(0.5, s) for s in range(4)])
+    R = np.vstack([_wafer_with_B(0.5, s + 10) for s in range(4)])
+    T[1] = _wafer_with_B(2.5, 1)                 # anomaly
+    T[2, 6] = 100.0 + 2.0 * 6.0                  # hold_measurement
+    T[3, [0, 4, 9]] = np.nan                     # hold_missing
+    res = pc.judge_dataset(T, R, c, ["E1", "E15", "E2", "E2"])
+    assert res["n"] == 4
+    assert res["wafer_decision"]["counts"] == {"anomaly": 1, "hold_borderline": 0, "hold_measurement": 1,
+                                                "hold_missing": 1, "normal": 1}
+    assert res["wafer_decision"]["ratios"]["normal"] == pytest.approx(0.25)
+    assert res["resistance"]["counts"]["normal"] == 4
+    assert res["hold_measurement_by_equipment"] == {"E2": 1}

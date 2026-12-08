@@ -1234,5 +1234,57 @@
       ],
       "metric": "B_rel"
     }
+  },
+  "real_data_judgement": {
+    "scope": "학습+평가 구간 전체 (runstart 시간순 앞 70% 분할의 합집합)",
+    "rule": "두께·면저항 각각 순서대로 먼저 걸리는 것: (1) 결측 3점 이상 → hold_missing; (2) 최대 |z| ≥ 4 이고 그 점을 뺀 나머지로 다시 계산한 B < hold_band.lower → hold_measurement; (3) B > hold_band.upper → anomaly; (4) lower ≤ B ≤ upper → hold_borderline; (5) 그 외 normal. z = (값 - position_stats.mean) / position_stats.std, B = 유효 점 z의 표준편차(ddof=1). 결측 2점(이하)이면 있는 점으로 계산하고 note 기록. 웨이퍼 판정 = 두 지표 중 더 무거운 것 (anomaly > hold_* > normal; hold_* 끼리는 hold_missing > hold_measurement > hold_borderline 순). 장비가 equipment_check_final 경고 대상(두께·면저항 목록 합집합)이면 equipment_warning=true",
+    "equipment_column": "equipment",
+    "n": 5208,
+    "wafer_decision": {
+      "counts": {
+        "anomaly": 0,
+        "hold_borderline": 2,
+        "hold_measurement": 31,
+        "hold_missing": 0,
+        "normal": 5175
+      },
+      "ratios": {
+        "anomaly": 0.0,
+        "hold_borderline": 0.00038402457757296467,
+        "hold_measurement": 0.005952380952380952,
+        "hold_missing": 0.0,
+        "normal": 0.993663594470046
+      }
+    },
+    "thickness": {
+      "counts": {
+        "anomaly": 0,
+        "hold_borderline": 1,
+        "hold_measurement": 7,
+        "hold_missing": 0,
+        "normal": 5200
+      }
+    },
+    "resistance": {
+      "counts": {
+        "anomaly": 0,
+        "hold_borderline": 2,
+        "hold_measurement": 27,
+        "hold_missing": 0,
+        "normal": 5179
+      }
+    },
+    "hold_measurement_by_equipment": {
+      "equipment_1": 1,
+      "equipment_3": 3,
+      "equipment_5": 7,
+      "equipment_6": 6,
+      "equipment_8": 2,
+      "equipment_10": 8,
+      "equipment_12": 1,
+      "equipment_14": 1,
+      "equipment_15": 1,
+      "equipment_16": 1
+    }
   }
 }

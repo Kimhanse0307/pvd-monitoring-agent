@@ -817,6 +817,44 @@ def judge_wafer(thickness_values, resistance_values, criteria: dict, equipment=N
     }
 
 
+DECISIONS = ("anomaly", "hold_borderline", "hold_measurement", "hold_missing", "normal")
+
+
+def _equip_sort_key(name: str):
+    m = re.search(r"(\d+)$", str(name))
+    return (0, int(m.group(1))) if m else (1, str(name))
+
+
+def judge_dataset(thickness_values, resistance_values, criteria: dict, equipment=None) -> dict:
+    """여러 웨이퍼에 judge_wafer 를 적용해 판정 분포를 집계한다.
+
+    thickness_values, resistance_values: (n, 17) 배열. equipment: 길이 n 또는 None.
+    """
+    T = np.asarray(thickness_values, float)
+    R = np.asarray(resistance_values, float)
+    n = len(T)
+    eq = None if equipment is None else np.asarray(equipment, dtype=object)
+    wafer = {d: 0 for d in DECISIONS}
+    per = {m: {d: 0 for d in DECISIONS} for m in ("thickness", "resistance")}
+    hm_eq: dict = {}
+    for i in range(n):
+        e = None if eq is None else eq[i]
+        res = judge_wafer(T[i], R[i], criteria, e)
+        wafer[res["wafer_decision"]] += 1
+        for m in ("thickness", "resistance"):
+            per[m][res[m]["decision"]] += 1
+        if res["wafer_decision"] == "hold_measurement":
+            k = "<NA>" if e is None or (not isinstance(e, str) and pd.isna(e)) else str(e)
+            hm_eq[k] = hm_eq.get(k, 0) + 1
+    return {
+        "n": int(n),
+        "wafer_decision": {"counts": wafer, "ratios": {d: (wafer[d] / n if n else None) for d in DECISIONS}},
+        "thickness": {"counts": per["thickness"]},
+        "resistance": {"counts": per["resistance"]},
+        "hold_measurement_by_equipment": {k: hm_eq[k] for k in sorted(hm_eq, key=_equip_sort_key)},
+    }
+
+
 # ---------------------------------------------------------------------------
 # JSON 직렬화
 # ---------------------------------------------------------------------------

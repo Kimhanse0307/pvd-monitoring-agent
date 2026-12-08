@@ -310,6 +310,21 @@ def main(argv=None) -> int:
             print(f"[hold_band] {key}: {fmt(ft['hold_band']['lower'])} ~ {fmt(ft['hold_band']['upper'])}")
     if any("final_threshold" in crit[k] for k in ("thickness", "resistance")):
         crit["equipment_check_final"] = build_equipment_check_final(df, cols, win, crit, equip_col)
+    if all("hold_band" in crit[k].get("final_threshold", {}) for k in ("thickness", "resistance")):
+        sel = np.asarray(win["train_mask"], bool) | np.asarray(win["test_mask"], bool)
+        rj = pc.judge_dataset(
+            pc.points(df, cols["thickness"]).to_numpy()[sel],
+            pc.points(df, cols["resistance"]).to_numpy()[sel],
+            crit,
+            df[equip_col].to_numpy()[sel] if equip_col is not None else None,
+        )
+        crit["real_data_judgement"] = {
+            "scope": f"학습+평가 구간 전체 ({win['method']} 분할의 합집합)",
+            "rule": pc.RULES["judge_wafer"],
+            "equipment_column": equip_col,
+            **rj,
+        }
+        print(f"[real_data_judgement] n={rj['n']} {rj['wafer_decision']['counts']}")
 
     (out / "criteria.json").write_text(json.dumps(pc.jsonable(crit), ensure_ascii=False, indent=2),
                                        encoding="utf-8")
