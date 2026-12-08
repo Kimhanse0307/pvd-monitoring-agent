@@ -312,19 +312,29 @@ def main(argv=None) -> int:
         crit["equipment_check_final"] = build_equipment_check_final(df, cols, win, crit, equip_col)
     if all("hold_band" in crit[k].get("final_threshold", {}) for k in ("thickness", "resistance")):
         sel = np.asarray(win["train_mask"], bool) | np.asarray(win["test_mask"], bool)
-        rj = pc.judge_dataset(
+        scope = f"학습+평가 구간 전체 ({win['method']} 분할의 합집합)"
+        results = pc.judge_many(
             pc.points(df, cols["thickness"]).to_numpy()[sel],
             pc.points(df, cols["resistance"]).to_numpy()[sel],
             crit,
             df[equip_col].to_numpy()[sel] if equip_col is not None else None,
         )
+        rj = pc.summarize_judgements(results)
         crit["real_data_judgement"] = {
-            "scope": f"학습+평가 구간 전체 ({win['method']} 분할의 합집합)",
+            "scope": scope,
             "rule": pc.RULES["judge_wafer"],
             "equipment_column": equip_col,
             **rj,
         }
         print(f"[real_data_judgement] n={rj['n']} {rj['wafer_decision']['counts']}")
+        b_by_metric = {k: np.asarray(pc.compute_metric(crit[k]["metric"], pc.points(df, cols[k]),
+                                                       win["train_mask"]), float)[sel]
+                       for k in ("thickness", "resistance")}
+        ac = pc.alert_comparison(b_by_metric, np.asarray(win["train_mask"], bool)[sel], results)
+        crit["alert_comparison"] = {"scope": scope, **ac}
+        crit["triage"] = {"scope": scope, **pc.triage(results)}
+        print(f"[alert_comparison] A 경보 {ac['method_A']['alarm_count']}, "
+              f"B 사람에게 {ac['method_B']['to_human_count']}")
 
     (out / "criteria.json").write_text(json.dumps(pc.jsonable(crit), ensure_ascii=False, indent=2),
                                        encoding="utf-8")

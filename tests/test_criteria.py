@@ -230,3 +230,28 @@ def test_judge_dataset_counts():
     assert res["wafer_decision"]["ratios"]["normal"] == pytest.approx(0.25)
     assert res["resistance"]["counts"]["normal"] == 4
     assert res["hold_measurement_by_equipment"] == {"E2": 1}
+
+
+def test_alert_comparison_and_triage():
+    b_t = np.array([1.0, 1.0, 1.0, 1.0, 5.0, 1.0])
+    b_r = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 5.0])
+    b_t[:4] += [0.1, -0.1, 0.2, -0.2]
+    b_r[:4] += [0.1, -0.1, 0.2, -0.2]
+    train = np.array([True, True, True, True, False, False])
+    decisions = ["normal", "normal", "hold_borderline", "normal", "anomaly", "hold_measurement"]
+    results = [{"wafer_decision": d} for d in decisions]
+    ac = pc.alert_comparison({"thickness": b_t, "resistance": b_r}, train, results)
+    lim = b_t[:4].mean() + 3 * b_t[:4].std(ddof=1)
+    assert ac["method_A"]["per_metric"]["thickness"]["limit"] == pytest.approx(lim)
+    assert ac["method_A"]["per_metric"]["thickness"]["exceed_count"] == 1
+    assert ac["method_A"]["alarm_count"] == 2
+    assert ac["method_A"]["per_metric"]["resistance"]["expected_count_normal"] == pytest.approx(6 * 0.00135)
+    assert ac["method_B"] == {"anomaly_count": 1,
+                              "hold_counts": {"hold_borderline": 1, "hold_measurement": 1, "hold_missing": 0},
+                              "hold_total": 2, "to_human_count": 3}
+    assert ac["method_A_alarms_by_method_B_decision"] == {"anomaly": 1, "hold_borderline": 0,
+                                                          "hold_measurement": 1, "hold_missing": 0, "normal": 0}
+    tr = pc.triage(results)
+    assert (tr["review_count"], tr["normal_count"]) == (3, 3)
+    assert tr["review_ratio"] == pytest.approx(0.5)
+    assert tr["note"] == "전수 확인 대비 검토 대상 비율이며 실제 업무시간 측정값이 아님"

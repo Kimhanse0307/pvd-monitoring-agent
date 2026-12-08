@@ -43,14 +43,23 @@
     "TRAIN_EXCEED_MAX": 0.005,
     "ALT_QUANTILE": 0.99865,
     "DRIFT_FACTOR": 3.0,
-    "EQUIP_FACTOR": 3.0
+    "EQUIP_FACTOR": 3.0,
+    "HOLD_N_BOOT": 1000,
+    "HOLD_SEED": 42,
+    "HOLD_Q_LOW": 0.025,
+    "HOLD_Q_HIGH": 0.975,
+    "JUDGE_MISSING_HOLD": 3,
+    "JUDGE_MISSING_NOTE": 2,
+    "JUDGE_Z_OUTLIER": 4.0
   },
   "rules": {
     "missing": "17점 중 15점 이상 있으면 있는 점으로 계산, 14점 이하면 NaN",
     "scaling": "비율 = 비저항/(두께×면저항), 위치별 중앙값과 상대표준편차(std/|mean|). 모든 위치 상대표준편차 < 0.01 이고 중앙값이 모두 1±0.01 → same_scale(지표 A); 모든 위치 상대표준편차 < 0.01 이고 중앙값 최대/최소 > 1.05 → per_position_scale(지표 B); 그 외 → unknown(지표 B, 배율 영향을 받지 않는 쪽을 보수적으로 선택)",
     "threshold": "균일도는 클수록 나쁨 → 위쪽 한계만. UCL = 학습 평균 + 3×학습 표준편차(ddof=1). |학습 왜도| < 1 이고 학습 초과율 ≤ 0.5% → keep_3sigma, 아니면 review (대안: 로그 변환 후 3σ, 학습 구간 0.99865 분위수). 초과 0건은 정상으로 봄",
     "drift": "평가 초과율 ≥ 3 × 학습 초과율 → drift_suspected. 학습 초과가 0건이면 기준율을 1/n_train 으로 둠(0×3=0 비교로 항상 참이 되는 것을 막기 위함)",
-    "equipment": "전체 UCL 기준, 장비별 초과율(학습+평가 전체 행) ≥ 3 × 전체 초과율 → per_equipment_review. 전체 초과가 0건이면 기준율을 1/n 으로 둠"
+    "equipment": "전체 UCL 기준, 장비별 초과율(학습+평가 전체 행) ≥ 3 × 전체 초과율 → per_equipment_review. 전체 초과가 0건이면 기준율을 1/n 으로 둠",
+    "hold_band": "학습 구간 지표 B를 복원추출 부트스트랩 1000회(numpy default_rng(42).integers) 재표본추출, 매회 로그 3σ UCL = exp(log_mean + 3×log_std(ddof=1)) 계산. 2.5%·97.5% 분위수를 hold_band lower/upper 로. position_stats(표준화 기준)는 고정하고 지표 값만 재표본추출",
+    "judge_wafer": "두께·면저항 각각 순서대로 먼저 걸리는 것: (1) 결측 3점 이상 → hold_missing; (2) 최대 |z| ≥ 4 이고 그 점을 뺀 나머지로 다시 계산한 B < hold_band.lower → hold_measurement; (3) B > hold_band.upper → anomaly; (4) lower ≤ B ≤ upper → hold_borderline; (5) 그 외 normal. z = (값 - position_stats.mean) / position_stats.std, B = 유효 점 z의 표준편차(ddof=1). 결측 2점(이하)이면 있는 점으로 계산하고 note 기록. 웨이퍼 판정 = 두 지표 중 더 무거운 것 (anomaly > hold_* > normal; hold_* 끼리는 hold_missing > hold_measurement > hold_borderline 순). 장비가 equipment_check_final 경고 대상(두께·면저항 목록 합집합)이면 equipment_warning=true"
   },
   "thickness": {
     "scaling_verdict": "unknown",
@@ -361,23 +370,6 @@
       "label_encoding": "문자열 ['bad', 'good']",
       "n_label_uninterpretable": 0
     },
-    "final_threshold": {
-      "method": "log_3sigma",
-      "ucl": 1.700968731434508,
-      "log_mean": -0.6331934903987089,
-      "log_std": 0.38813047372762244,
-      "selection_rule": "로그 변환 후 학습 구간 |왜도|<0.5 이고 로그 3σ 초과율 ≤0.5% 이면 로그 3σ, 아니면 상위 0.135% 분위수",
-      "selected_by": "human",
-      "selected_at": "2026-12-08",
-      "hold_band": {
-        "lower": 1.6578940694390965,
-        "upper": 1.7457240593006131,
-        "method": "학습 구간 지표 B를 복원추출 부트스트랩 1000회(numpy default_rng(42).integers) 재표본추출, 매회 로그 3σ UCL = exp(log_mean + 3×log_std(ddof=1)) 계산. 2.5%·97.5% 분위수를 hold_band lower/upper 로. position_stats(표준화 기준)는 고정하고 지표 값만 재표본추출",
-        "n_boot": 1000,
-        "seed": 42,
-        "n_train": 3645
-      }
-    },
     "position_stats": {
       "mean": [
         153.70137697292805,
@@ -439,6 +431,23 @@
       "n_train_rows": 3645,
       "n_rows_used_for_mean_std": 3645,
       "note": "평균·표준편차는 학습 구간 중 15점 이상 행, 결측률은 학습 구간 전체 행 기준. std는 ddof=1. 스케일 여부 미확정 값이므로 절대값을 해석하지 말 것"
+    },
+    "final_threshold": {
+      "method": "log_3sigma",
+      "ucl": 1.700968731434508,
+      "log_mean": -0.6331934903987089,
+      "log_std": 0.38813047372762244,
+      "selection_rule": "로그 변환 후 학습 구간 |왜도|<0.5 이고 로그 3σ 초과율 ≤0.5% 이면 로그 3σ, 아니면 상위 0.135% 분위수",
+      "selected_by": "human",
+      "selected_at": "2026-12-08",
+      "hold_band": {
+        "lower": 1.6578940694390965,
+        "upper": 1.7457240593006131,
+        "method": "학습 구간 지표 B를 복원추출 부트스트랩 1000회(numpy default_rng(42).integers) 재표본추출, 매회 로그 3σ UCL = exp(log_mean + 3×log_std(ddof=1)) 계산. 2.5%·97.5% 분위수를 hold_band lower/upper 로. position_stats(표준화 기준)는 고정하고 지표 값만 재표본추출",
+        "n_boot": 1000,
+        "seed": 42,
+        "n_train": 3645
+      }
     }
   },
   "resistance": {
@@ -750,23 +759,6 @@
       "label_encoding": "문자열 ['bad', 'good']",
       "n_label_uninterpretable": 0
     },
-    "final_threshold": {
-      "method": "log_3sigma",
-      "ucl": 1.5757894030846082,
-      "log_mean": -0.6735633685302894,
-      "log_std": 0.3761065745175478,
-      "selection_rule": "로그 변환 후 학습 구간 |왜도|<0.5 이고 로그 3σ 초과율 ≤0.5% 이면 로그 3σ, 아니면 상위 0.135% 분위수",
-      "selected_by": "human",
-      "selected_at": "2026-12-08",
-      "hold_band": {
-        "lower": 1.5392709553934159,
-        "upper": 1.6186735972062718,
-        "method": "학습 구간 지표 B를 복원추출 부트스트랩 1000회(numpy default_rng(42).integers) 재표본추출, 매회 로그 3σ UCL = exp(log_mean + 3×log_std(ddof=1)) 계산. 2.5%·97.5% 분위수를 hold_band lower/upper 로. position_stats(표준화 기준)는 고정하고 지표 값만 재표본추출",
-        "n_boot": 1000,
-        "seed": 42,
-        "n_train": 3645
-      }
-    },
     "position_stats": {
       "mean": [
         0.002865023321663987,
@@ -828,10 +820,27 @@
       "n_train_rows": 3645,
       "n_rows_used_for_mean_std": 3645,
       "note": "평균·표준편차는 학습 구간 중 15점 이상 행, 결측률은 학습 구간 전체 행 기준. std는 ddof=1. 스케일 여부 미확정 값이므로 절대값을 해석하지 말 것"
+    },
+    "final_threshold": {
+      "method": "log_3sigma",
+      "ucl": 1.5757894030846082,
+      "log_mean": -0.6735633685302894,
+      "log_std": 0.3761065745175478,
+      "selection_rule": "로그 변환 후 학습 구간 |왜도|<0.5 이고 로그 3σ 초과율 ≤0.5% 이면 로그 3σ, 아니면 상위 0.135% 분위수",
+      "selected_by": "human",
+      "selected_at": "2026-12-08",
+      "hold_band": {
+        "lower": 1.5392709553934159,
+        "upper": 1.6186735972062718,
+        "method": "학습 구간 지표 B를 복원추출 부트스트랩 1000회(numpy default_rng(42).integers) 재표본추출, 매회 로그 3σ UCL = exp(log_mean + 3×log_std(ddof=1)) 계산. 2.5%·97.5% 분위수를 hold_band lower/upper 로. position_stats(표준화 기준)는 고정하고 지표 값만 재표본추출",
+        "n_boot": 1000,
+        "seed": 42,
+        "n_train": 3645
+      }
     }
   },
   "wording_rule": "보고서에는 '규격 이탈'이 아니라 '평소 분포 대비 이탈'로 표현",
-  "created_at": "2026-12-08T06:50:15+00:00",
+  "created_at": "2026-12-08T09:50:07+00:00",
   "notes": [
     "스케일링: ratio가 17개 위치 모두 약 1.4723으로 일정해 공통 배율로 보이나, 판정 규칙이 공통 상수(≠1) 경우를 다루지 못해 unknown으로 판정됨. 배율 무관 지표 B를 보수적으로 유지.",
     "장비별: 장비별 임계값 적용 여부는 로그 3σ 기준 재점검 후 결정."
@@ -1286,5 +1295,68 @@
       "equipment_15": 1,
       "equipment_16": 1
     }
+  },
+  "alert_comparison": {
+    "scope": "학습+평가 구간 전체 (runstart 시간순 앞 70% 분할의 합집합)",
+    "definitions": {
+      "method_A": "일반 3σ: 두께·면저항 각각 학습 구간 지표 B의 평균 + 3×표준편차(ddof=1)를 한계로, 둘 중 하나라도 한계를 넘으면(>) 경보. 대상은 전체 구간(학습+평가) 웨이퍼",
+      "method_B": "judge_wafer: anomaly = 자동 경보, hold_* = 검토 요청(사유별), 사람에게 가는 건수 = anomaly + hold_*",
+      "expected_normal": "정규분포 가정 시 지표별 기대 경보 수 = n × 0.00135",
+      "crosstab": "방식 A 경보 웨이퍼들이 방식 B에서 받은 웨이퍼 판정 개수"
+    },
+    "constants": {
+      "ALERT_SIGMA_K": 3.0,
+      "ALERT_NORMAL_TAIL": 0.00135
+    },
+    "n": 5208,
+    "method_A": {
+      "alarm_count": 41,
+      "alarm_ratio": 0.007872503840245775,
+      "per_metric": {
+        "thickness": {
+          "limit": 1.236930620841747,
+          "train_mean": 0.5716805396546774,
+          "train_std": 0.2217500270623565,
+          "n_train": 3645,
+          "exceed_count": 25,
+          "expected_count_normal": 7.0308
+        },
+        "resistance": {
+          "limit": 1.1680725423088094,
+          "train_mean": 0.5468092023793022,
+          "train_std": 0.20708777997650238,
+          "n_train": 3645,
+          "exceed_count": 33,
+          "expected_count_normal": 7.0308
+        }
+      }
+    },
+    "method_B": {
+      "anomaly_count": 0,
+      "hold_counts": {
+        "hold_borderline": 2,
+        "hold_measurement": 31,
+        "hold_missing": 0
+      },
+      "hold_total": 33,
+      "to_human_count": 33
+    },
+    "method_A_alarms_by_method_B_decision": {
+      "anomaly": 0,
+      "hold_borderline": 2,
+      "hold_measurement": 3,
+      "hold_missing": 0,
+      "normal": 36
+    }
+  },
+  "triage": {
+    "scope": "학습+평가 구간 전체 (runstart 시간순 앞 70% 분할의 합집합)",
+    "definition": "사람 검토 = 웨이퍼 판정이 anomaly 또는 hold_*, 비율 = 개수 / 전체 웨이퍼 수",
+    "n": 5208,
+    "review_count": 33,
+    "review_ratio": 0.006336405529953917,
+    "normal_count": 5175,
+    "normal_ratio": 0.993663594470046,
+    "note": "전수 확인 대비 검토 대상 비율이며 실제 업무시간 측정값이 아님"
   }
 }

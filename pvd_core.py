@@ -825,26 +825,36 @@ def _equip_sort_key(name: str):
     return (0, int(m.group(1))) if m else (1, str(name))
 
 
-def judge_dataset(thickness_values, resistance_values, criteria: dict, equipment=None) -> dict:
-    """여러 웨이퍼에 judge_wafer 를 적용해 판정 분포를 집계한다.
-
-    thickness_values, resistance_values: (n, 17) 배열. equipment: 길이 n 또는 None.
-    """
+def judge_many(thickness_values, resistance_values, criteria: dict, equipment=None) -> list:
+    """여러 웨이퍼에 judge_wafer 를 적용한 결과 목록. 입력: (n, 17) 배열 두 개, 장비 길이 n 또는 None."""
     T = np.asarray(thickness_values, float)
     R = np.asarray(resistance_values, float)
-    n = len(T)
     eq = None if equipment is None else np.asarray(equipment, dtype=object)
+    out = []
+    for i in range(len(T)):
+        e = None if eq is None else eq[i]
+        if e is not None and not isinstance(e, str) and pd.isna(e):
+            e = None
+        out.append(judge_wafer(T[i], R[i], criteria, e))
+    return out
+
+
+def judge_dataset(thickness_values, resistance_values, criteria: dict, equipment=None) -> dict:
+    """여러 웨이퍼에 judge_wafer 를 적용해 판정 분포를 집계한다."""
+    return summarize_judgements(judge_many(thickness_values, resistance_values, criteria, equipment))
+
+
+def summarize_judgements(results: list) -> dict:
+    n = len(results)
     wafer = {d: 0 for d in DECISIONS}
     per = {m: {d: 0 for d in DECISIONS} for m in ("thickness", "resistance")}
     hm_eq: dict = {}
-    for i in range(n):
-        e = None if eq is None else eq[i]
-        res = judge_wafer(T[i], R[i], criteria, e)
+    for res in results:
         wafer[res["wafer_decision"]] += 1
         for m in ("thickness", "resistance"):
             per[m][res[m]["decision"]] += 1
         if res["wafer_decision"] == "hold_measurement":
-            k = "<NA>" if e is None or (not isinstance(e, str) and pd.isna(e)) else str(e)
+            k = "<NA>" if res.get("equipment") is None else str(res["equipment"])
             hm_eq[k] = hm_eq.get(k, 0) + 1
     return {
         "n": int(n),
@@ -852,6 +862,87 @@ def judge_dataset(thickness_values, resistance_values, criteria: dict, equipment
         "thickness": {"counts": per["thickness"]},
         "resistance": {"counts": per["resistance"]},
         "hold_measurement_by_equipment": {k: hm_eq[k] for k in sorted(hm_eq, key=_equip_sort_key)},
+    }
+
+
+# 경보 비교·사람 검토 비율 정의 (결과를 보고 바꾸지 말 것)
+ALERT_SIGMA_K = 3.0              # 방식 A: 학습 구간 지표 B 평균 + 3×표준편차(ddof=1)
+ALERT_NORMAL_TAIL = 0.00135      # 정규분포 가정 시 지표별 기대 초과 비율
+HOLD_DECISIONS = ("hold_borderline", "hold_measurement", "hold_missing")
+TRIAGE_NOTE = "전수 확인 대비 검토 대상 비율이며 실제 업무시간 측정값이 아님"
+ALERT_DEFINITIONS = {
+    "method_A": (f"일반 3σ: 두께·면저항 각각 학습 구간 지표 B의 평균 + {ALERT_SIGMA_K:g}×표준편차(ddof=1)를 한계로, "
+                 f"둘 중 하나라도 한계를 넘으면(>) 경보. 대상은 전체 구간(학습+평가) 웨이퍼"),
+    "method_B": ("judge_wafer: anomaly = 자동 경보, hold_* = 검토 요청(사유별), "
+                 "사람에게 가는 건수 = anomaly + hold_*"),
+    "expected_normal": f"정규분포 가정 시 지표별 기대 경보 수 = n × {ALERT_NORMAL_TAIL}",
+    "crosstab": "방식 A 경보 웨이퍼들이 방식 B에서 받은 웨이퍼 판정 개수",
+    "triage": "사람 검토 = 웨이퍼 판정이 anomaly 또는 hold_*, 비율 = 개수 / 전체 웨이퍼 수",
+}
+
+
+def alert_comparison(b_by_metric: dict, train_mask, results: list) -> dict:
+    """방식 A(일반 3σ)와 방식 B(judge_wafer) 경보 비교.
+
+    b_by_metric: {"thickness": B 배열, "resistance": B 배열} (results 와 같은 순서, 같은 길이).
+    train_mask: 같은 길이의 학습 구간 여부.
+    """
+    train_mask = np.asarray(train_mask, bool)
+    n = len(results)
+    alarm = np.zeros(n, bool)
+    per_metric = {}
+    for m, b in b_by_metric.items():
+        b = np.asarray(b, float)
+        if len(b) != n or len(train_mask) != n:
+            raise ValueError("b_by_metric, train_mask, results 길이가 다름")
+        tr = b[train_mask & np.isfinite(b)]
+        limit = float(tr.mean() + ALERT_SIGMA_K * tr.std(ddof=1))
+        ex = np.isfinite(b) & (b > limit)
+        alarm |= ex
+        per_metric[m] = {
+            "limit": limit, "train_mean": float(tr.mean()), "train_std": float(tr.std(ddof=1)),
+            "n_train": int(len(tr)), "exceed_count": int(ex.sum()),
+            "expected_count_normal": n * ALERT_NORMAL_TAIL,
+        }
+    decisions = [r["wafer_decision"] for r in results]
+    counts = {d: decisions.count(d) for d in DECISIONS}
+    hold_total = sum(counts[d] for d in HOLD_DECISIONS)
+    cross = {d: 0 for d in DECISIONS}
+    for d, a in zip(decisions, alarm):
+        if a:
+            cross[d] += 1
+    return {
+        "definitions": {k: ALERT_DEFINITIONS[k] for k in ("method_A", "method_B", "expected_normal", "crosstab")},
+        "constants": {"ALERT_SIGMA_K": ALERT_SIGMA_K, "ALERT_NORMAL_TAIL": ALERT_NORMAL_TAIL},
+        "n": int(n),
+        "method_A": {
+            "alarm_count": int(alarm.sum()),
+            "alarm_ratio": float(alarm.sum() / n) if n else None,
+            "per_metric": per_metric,
+        },
+        "method_B": {
+            "anomaly_count": counts["anomaly"],
+            "hold_counts": {d: counts[d] for d in HOLD_DECISIONS},
+            "hold_total": hold_total,
+            "to_human_count": counts["anomaly"] + hold_total,
+        },
+        "method_A_alarms_by_method_B_decision": cross,
+    }
+
+
+def triage(results: list) -> dict:
+    n = len(results)
+    decisions = [r["wafer_decision"] for r in results]
+    review = sum(1 for d in decisions if d == "anomaly" or d in HOLD_DECISIONS)
+    normal = decisions.count("normal")
+    return {
+        "definition": ALERT_DEFINITIONS["triage"],
+        "n": int(n),
+        "review_count": int(review),
+        "review_ratio": review / n if n else None,
+        "normal_count": int(normal),
+        "normal_ratio": normal / n if n else None,
+        "note": TRIAGE_NOTE,
     }
 
 

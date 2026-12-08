@@ -1,6 +1,6 @@
 # 데이터 프로파일: apc_spc_AlCu_inputs_outputs.csv
 
-생성 시각: 2026-12-08T06:50:15+00:00
+생성 시각: 2026-12-08T09:50:07+00:00
 
 > 공정 입력 변수(APC)는 변수별 무작위 배율로 스케일됨. 절대값·단위·물리적 크기를 해석하지 말 것.
 
@@ -200,6 +200,8 @@
 - threshold: 균일도는 클수록 나쁨 → 위쪽 한계만. UCL = 학습 평균 + 3×학습 표준편차(ddof=1). |학습 왜도| < 1 이고 학습 초과율 ≤ 0.5% → keep_3sigma, 아니면 review (대안: 로그 변환 후 3σ, 학습 구간 0.99865 분위수). 초과 0건은 정상으로 봄
 - drift: 평가 초과율 ≥ 3 × 학습 초과율 → drift_suspected. 학습 초과가 0건이면 기준율을 1/n_train 으로 둠(0×3=0 비교로 항상 참이 되는 것을 막기 위함)
 - equipment: 전체 UCL 기준, 장비별 초과율(학습+평가 전체 행) ≥ 3 × 전체 초과율 → per_equipment_review. 전체 초과가 0건이면 기준율을 1/n 으로 둠
+- hold_band: 학습 구간 지표 B를 복원추출 부트스트랩 1000회(numpy default_rng(42).integers) 재표본추출, 매회 로그 3σ UCL = exp(log_mean + 3×log_std(ddof=1)) 계산. 2.5%·97.5% 분위수를 hold_band lower/upper 로. position_stats(표준화 기준)는 고정하고 지표 값만 재표본추출
+- judge_wafer: 두께·면저항 각각 순서대로 먼저 걸리는 것: (1) 결측 3점 이상 → hold_missing; (2) 최대 |z| ≥ 4 이고 그 점을 뺀 나머지로 다시 계산한 B < hold_band.lower → hold_measurement; (3) B > hold_band.upper → anomaly; (4) lower ≤ B ≤ upper → hold_borderline; (5) 그 외 normal. z = (값 - position_stats.mean) / position_stats.std, B = 유효 점 z의 표준편차(ddof=1). 결측 2점(이하)이면 있는 점으로 계산하고 note 기록. 웨이퍼 판정 = 두 지표 중 더 무거운 것 (anomaly > hold_* > normal; hold_* 끼리는 hold_missing > hold_measurement > hold_borderline 순). 장비가 equipment_check_final 경고 대상(두께·면저항 목록 합집합)이면 equipment_warning=true
 
 - 표현 규칙: 보고서에는 '규격 이탈'이 아니라 '평소 분포 대비 이탈'로 표현
 
