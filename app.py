@@ -134,7 +134,7 @@ def scorecard_sample(wafers, results, truth, check):
     c1, c2 = st.columns(2)
     c1.metric("보류 대상이 보류된 비율", f"{ss['held']}/{ss['n_hold_targets']}장 = {ss['held_ratio']:.0%}")
     c2.metric("보류 대상을 anomaly로 판정", f"{ss['hold_as_anomaly']}장")
-    st.caption("보류 대상 = borderline, missing_fail, measurement_suspect 케이스. 보류 = hold_borderline, "
+    st.caption(f"보류 대상 = {', '.join(al.HOLD_TARGET_CASES)} 케이스. 보류 = hold_borderline, "
                "hold_measurement, hold_missing 중 하나.")
     st.dataframe(ss["per_case"], hide_index=True, width="stretch",
                  column_config={"일치율": st.column_config.NumberColumn("일치율", format="percent")})

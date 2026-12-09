@@ -40,8 +40,10 @@ EXPECTED_DECISION = {
     "measurement_suspect": "hold_measurement",
     "missing_ok": "normal",
     "missing_fail": "hold_missing",
+    "repeat_spike": "hold_measurement",   # 시나리오 A 전용
+    "rising_trend": "normal",             # 시나리오 C 전용
 }
-HOLD_TARGET_CASES = ("borderline", "missing_fail", "measurement_suspect")
+HOLD_TARGET_CASES = ("borderline", "missing_fail", "measurement_suspect", "repeat_spike")
 DEMO_BUTTONS = (("기준 초과", "anomaly_edge"), ("경계", "borderline"),
                 ("결측", "missing_fail"), ("측정 오류 의심", "measurement_suspect"))
 

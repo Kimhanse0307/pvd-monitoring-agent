@@ -77,3 +77,84 @@ LLM은 연결하지 않았다. 멈춤 조건에는 해당하지 않았다.
 4. 화면 2의 '채점용 정답(가상 데이터)' 펼침도 정답 파일을 읽는다. 지시에 따라 넣었다. 판정 함수에는 정답이 들어가지 않는다.
 5. 규칙 불일치 상태에서도 화면 2의 z값 그래프는 참고용으로 보인다(판정에는 쓰지 않는다는 안내 포함). 숨길지 결정이 필요하다.
 6. 데모 버튼은 케이스별로 wafer_id 순서상 첫 웨이퍼를 고른다.
+
+## 2026-12-09 품질 라벨 대조, 에이전트 시나리오 A/B/C 추가
+
+멈춤 조건에는 해당하지 않았다. 판정 규칙, CONSTANTS, `criteria.json`은 바꾸지 않았다.
+
+### 한 일
+
+1. 작업 전 `git status`를 확인했다. 커밋되지 않은 변경이 없어 백업 커밋은 만들지 않았다.
+2. 작업 1, 품질 라벨 대조 결과를 `outputs/label_comparison.md`에 저장했다. 표에는 값만 넣었다.
+   - 실데이터 5,208장을 `judge_many`와 `compute_metric`으로 다시 판정했다. 재계산한 판정 분포, 일반 3σ 한계와 경보 수, 교차표, 검토 건수 16개 항목이 `criteria.json` 값과 일치하는지 대조한 뒤 표를 만들었다.
+   - 표 1: 4개 그룹별 웨이퍼 수와 `quality_thickness`, `quality_resistance`, `quality_overall`의 Bad 개수·비율.
+   - 표 2: 같은 내용을 우리 규칙 판정 유형별로 나눈 표. hold_measurement는 두께만 / 면저항만 / 둘 다로 나눴다.
+   - 표 3: 숫자 대조표. hold_measurement 31장 세분, hold_borderline 2장 상세, equipment_5·6·10의 장수와 학습/평가 분포.
+   - 표 4: 라벨 칼럼의 원래 이름, 원본 CSV 2행 헤더에서의 위치(175, 176, 178번째), 원본 값 분포. 이 칼럼들이 원본 헤더에 처음부터 있었다는 근거다.
+   - 계산 스크립트는 지시("파일 수정은 결과 파일만")에 따라 저장소에 넣지 않았다. 위치는 `C:\Users\hanse\AppData\Local\Temp\claude\s\653894939962\scratchpad\label_comparison.py`이며, 사용한 함수와 정의는 md 상단에 적었다.
+3. 작업 2, `make_sample.py`에 설계 시나리오 A, B, C를 추가하고 `samples/`를 다시 생성했다.
+   - 총 200장을 유지했다.
+   - 시나리오 전용 케이스 `repeat_spike`(A, 3장)와 `rising_trend`(C 앞 5장, 5장)를 새로 만들었다. 그만큼 normal을 173장에서 165장으로 줄였다.
+   - 기존 케이스(anomaly_edge 10, borderline 6, measurement_suspect 4, missing_ok 4, missing_fail 3)의 장수와 생성 규칙은 그대로다.
+   - B의 마지막 장은 anomaly_edge(both) 중 equipment_15 배정 4장 중 하나다. C의 마지막 장은 borderline(두께) 3장 중 하나다.
+   - runstart 배치: 시나리오가 아닌 웨이퍼를 섞은 뒤, 시나리오마다 같은 장비 웨이퍼 사이의 한 구간을 무작위로 골라 그 안에 순서대로 넣었다. 그래서 시나리오 구간 안에는 같은 장비의 다른 웨이퍼가 없다.
+   - `sample_truth_SYNTHETIC.csv`에 `scenario_id`, `scenario_role`, `expected_findings` 칼럼을 추가했다.
+   - `samples/README.md`에 설계 시나리오 설명을 추가했다.
+   - 앱 채점(영역 B)에 새 케이스를 반영했다. `app_logic.EXPECTED_DECISION`에 repeat_spike→hold_measurement, rising_trend→normal을 넣었고, 보류 대상에 repeat_spike를 넣었다.
+
+### 바뀐 파일
+
+| 파일 | 내용 |
+|---|---|
+| `outputs/label_comparison.md` | 새 파일 (작업 1 결과) |
+| `make_sample.py` | CASE_PLAN(normal 165, repeat_spike 3, rising_trend 5), SCENARIOS, `assign_scenarios`, `place_wafers`, `check_scenario_spans`, 고정 목표 B·고정 스파이크 위치, 정답 칼럼 3개, README 문구 |
+| `samples/sample_wafers_SYNTHETIC.csv`, `samples/sample_truth_SYNTHETIC.csv`, `samples/README.md` | 다시 생성 (난수 순서가 바뀌어 wafer_id 배정 전체가 바뀜) |
+| `tests/test_sample.py` | normal 장수 173→165, 새 케이스 2개의 기대 판정, 시나리오 테스트 7개 추가 |
+| `app_logic.py`, `app.py` | 영역 B 채점 케이스와 보류 대상 안내 문구에 repeat_spike, rising_trend 반영 |
+| `WORKLOG.md` | 이 기록 |
+
+### 테스트 결과
+
+- `pytest -q`: 46 passed. 기존 39개에 시나리오 테스트 7개를 더했다.
+- 기존 테스트의 기준은 완화하지 않았다. 바꾼 것은 normal 장수(173→165)와, 새 케이스 2개를 기대 판정 표에 추가한 것뿐이다.
+- 새로 추가한 시나리오 테스트:
+  - 정답 칼럼 형식: 시나리오별 장수, member와 target 수, expected_findings가 target에만 있는지
+  - 시나리오 A, B, C 각각: 시나리오 구간 안에 같은 장비의 다른 웨이퍼가 없는지, target 직전 이웃이 member인지
+  - A, B, C 각각의 기대 판정
+- 기존 테스트도 통과했다: 같은 시드로 두 번 만들면 파일 3개가 바이트 단위로 같고, `data/` md5가 바뀌지 않았고, 앱 테스트 13개도 다시 만든 `samples/`로 통과했다.
+- 다시 만든 `samples/`를 판정하면 8개 케이스 모두 기대 판정과 100% 일치한다. 웨이퍼 판정 분포는 normal 174, anomaly 10, hold_measurement 7, hold_borderline 6, hold_missing 3이다.
+
+### 시나리오별 웨이퍼 (가상 샘플, `samples/` 저장본)
+
+| 시나리오 | 역할 | wafer_id | 장비 | runstart | case_type | 웨이퍼 판정 | 두께 판정 (B) | 면저항 판정 (B) | expected_findings |
+|---|---|---|---|---|---|---|---|---|---|
+| A | member | S0103 | equipment_6 | 2026-12-03 03:00:00 | repeat_spike | hold_measurement | normal (0.4534) | hold_measurement (1.4498) |  |
+| A | member | S0113 | equipment_6 | 2026-12-03 08:00:00 | repeat_spike | hold_measurement | normal (0.5346) | hold_measurement (1.3987) |  |
+| A | target | S0116 | equipment_6 | 2026-12-03 09:30:00 | repeat_spike | hold_measurement | normal (0.3976) | hold_measurement (1.5889) | repeat_position |
+| B | member | S0012 | equipment_15 | 2026-12-01 05:30:00 | normal | normal | normal (0.5975) | normal (0.5004) |  |
+| B | member | S0015 | equipment_15 | 2026-12-01 07:00:00 | normal | normal | normal (0.3855) | normal (0.8947) |  |
+| B | member | S0017 | equipment_15 | 2026-12-01 08:00:00 | normal | normal | normal (0.4498) | normal (0.2959) |  |
+| B | member | S0020 | equipment_15 | 2026-12-01 09:30:00 | normal | normal | normal (0.5460) | normal (0.4690) |  |
+| B | member | S0023 | equipment_15 | 2026-12-01 11:00:00 | normal | normal | normal (0.2772) | normal (0.6030) |  |
+| B | target | S0025 | equipment_15 | 2026-12-01 12:00:00 | anomaly_edge | anomaly (장비 경고) | anomaly (2.1075) | anomaly (1.9534) | conflicting_evidence |
+| C | member | S0101 | equipment_9 | 2026-12-03 02:00:00 | rising_trend | normal | normal (0.8000) | normal (0.3390) |  |
+| C | member | S0106 | equipment_9 | 2026-12-03 04:30:00 | rising_trend | normal | normal (1.0000) | normal (0.3988) |  |
+| C | member | S0108 | equipment_9 | 2026-12-03 05:30:00 | rising_trend | normal | normal (1.2000) | normal (0.8208) |  |
+| C | member | S0115 | equipment_9 | 2026-12-03 09:00:00 | rising_trend | normal | normal (1.4000) | normal (0.6752) |  |
+| C | member | S0117 | equipment_9 | 2026-12-03 10:00:00 | rising_trend | normal | normal (1.5500) | normal (0.3089) |  |
+| C | target | S0119 | equipment_9 | 2026-12-03 11:00:00 | borderline | hold_borderline | hold_borderline (1.7335) | normal (0.4390) | rising_trend |
+
+A 웨이퍼의 면저항 B는 스파이크 점을 포함한 값이다.
+
+### 사람이 확인할 것
+
+1. 케이스 장수 계산 방식을 확인해야 한다.
+   - A 3장은 기존 measurement_suspect(면저항 2장, 위치 무작위)에 넣으면 장수나 규칙이 바뀌어서 새 케이스 `repeat_spike`로 만들었다.
+   - C의 앞 5장은 목표 B를 고정하므로 normal 규칙과 달라 `rising_trend`로 분리했다.
+   - C의 마지막 장은 지시에 명시가 없었다. B와 같은 방식으로 기존 borderline(두께) 3장 중 하나로 셌다.
+2. A의 위치 9 z값 부호가 웨이퍼마다 다르다(S0103 −6, S0113 +6, S0116 −6). 기존 측정 오류 규칙(부호 무작위)을 그대로 따랐기 때문이다. 같은 부호로 고정할지 결정이 필요하다.
+3. `expected_findings`는 target 행에만 적었고 member 행은 빈 값이다. 시나리오가 아닌 행의 `scenario_id`, `scenario_role`, `expected_findings`도 빈 값이다("없음" 문자열이 아님).
+4. 시나리오 A(S0103~S0116)와 C(S0101~S0119)의 runstart 구간이 겹친다. 장비가 달라서 같은 장비 조건에는 걸리지 않는다.
+5. 앱 영역 B의 보류 대상에 repeat_spike를 넣어 16장이 됐다(전에는 13장). 데모 버튼 대상도 S0014, S0054, S0013, S0016으로 바뀌었다. 위 12/08 기록의 대표 웨이퍼 ID는 이전 샘플 기준이다.
+6. 품질 라벨 대조: `quality_overall`은 0/1 값이며 1=Bad로 가정했다(`pvd_core.to_bad`, 데이터 문서에 인코딩 명시 없음). 확인용으로 overall 값과 나머지 라벨의 bad 여부를 맞춘 값 대조표를 md 4절에 넣었다.
+7. 라벨 대조 스크립트를 저장소에 넣을지 결정이 필요하다. 지금은 스크래치 폴더에만 있다.
