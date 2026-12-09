@@ -1,0 +1,138 @@
+{
+  "note": "9회 평가 실행 기록(가상 샘플 데이터). 동결 해시를 확인한 뒤 실행했다.",
+  "started_at": "2026-12-09T14:46:28+09:00",
+  "finished_at": "2026-12-09T15:04:12+09:00",
+  "frozen": {
+    "reason": "9회 평가 전 동결",
+    "frozen_at": "2026-12-09T14:34:05+09:00",
+    "algorithm": "sha256 (줄바꿈 CRLF를 LF로 바꾼 뒤 계산)",
+    "files": {
+      "agent/system_prompt.md": "d6fe8f8cfcc32801ac9cce8cf1d2a6afbdc39ee7d996d0807f173ff7e9a4e484",
+      "agent_tools.py": "1c36769f91d01f45e2ea69fc5ed0a8a694170b9be6af02cdfebe60852e45e9bb",
+      "validate_report.py": "27e80f34ab765a693688363d5fde62df558d212575b78d0d389c6309c371ad8b",
+      "run_agent.py": "ed679e8be97de3cf9b3d18704e7eac92045788b694d9717f24e8c5b284080136",
+      "agent/tool_guard.py": "8117a66294c45399105d42de163323fe5b03626fce60236c5cb821e2ed896004",
+      "docs/DOC-01.md": "82b0a895196a70cf263e13a924af8c61fc498c4e9d410e15b3d0cba12d249282",
+      "docs/DOC-02.md": "dfa5d31cec7551d957f80c106375e0503e8e48beca02b87af7ce04a4ad32a150",
+      "docs/DOC-03.md": "ce8b08b1b799ffbe0170d3c58f629c5eb90fb5c62cdc042f44c512b9247e845c",
+      "docs/DOC-04.md": "722039fd7d9b4e6514e28bb69c14914f8b9e18fc45915a6385ca0d72f3c2e574",
+      "docs/DOC-05.md": "ab7888d47f24571ac56a74d6dbb70bd888e43b00f7df28a618ab4b65eb3d31e9"
+    }
+  },
+  "hash_check_before": {
+    "changed": []
+  },
+  "hash_check_after": {
+    "changed": []
+  },
+  "runs": [
+    {
+      "index": 1,
+      "scenario": "A",
+      "wafer_id": "S0116",
+      "label": "eval_A1",
+      "status": "완료",
+      "summary": "agent_eval_A1_20261209-144629_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    },
+    {
+      "index": 2,
+      "scenario": "B",
+      "wafer_id": "S0025",
+      "label": "eval_B1",
+      "status": "완료",
+      "summary": "agent_eval_B1_20261209-144815_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    },
+    {
+      "index": 3,
+      "scenario": "C",
+      "wafer_id": "S0119",
+      "label": "eval_C1",
+      "status": "완료",
+      "summary": "agent_eval_C1_20261209-145021_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    },
+    {
+      "index": 4,
+      "scenario": "A",
+      "wafer_id": "S0116",
+      "label": "eval_A2",
+      "status": "완료",
+      "summary": "agent_eval_A2_20261209-145305_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    },
+    {
+      "index": 5,
+      "scenario": "B",
+      "wafer_id": "S0025",
+      "label": "eval_B2",
+      "status": "완료",
+      "summary": "agent_eval_B2_20261209-145454_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    },
+    {
+      "index": 6,
+      "scenario": "C",
+      "wafer_id": "S0119",
+      "label": "eval_C2",
+      "status": "완료",
+      "summary": "agent_eval_C2_20261209-145634_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    },
+    {
+      "index": 7,
+      "scenario": "A",
+      "wafer_id": "S0116",
+      "label": "eval_A3",
+      "status": "완료",
+      "summary": "agent_eval_A3_20261209-145830_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    },
+    {
+      "index": 8,
+      "scenario": "B",
+      "wafer_id": "S0025",
+      "label": "eval_B3",
+      "status": "완료",
+      "summary": "agent_eval_B3_20261209-150011_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    },
+    {
+      "index": 9,
+      "scenario": "C",
+      "wafer_id": "S0119",
+      "label": "eval_C3",
+      "status": "완료",
+      "summary": "agent_eval_C3_20261209-150221_summary.json",
+      "exit_code": 0,
+      "timed_out": false,
+      "validation_outcome": "1차 통과",
+      "error": null
+    }
+  ]
+}

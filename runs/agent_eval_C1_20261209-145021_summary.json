@@ -1,0 +1,1599 @@
+{
+  "run_at": "2026-12-09T14:50:21+09:00",
+  "label": "eval_C1",
+  "wafer_id": "S0119",
+  "duration_sec": 163.297,
+  "raw_jsonl": "agent_eval_C1_20261209-145021.jsonl",
+  "context_isolation": {
+    "cwd": "C:\\Users\\hanse\\.pvd_agent_sandbox",
+    "claude_md_found": []
+  },
+  "claude": {
+    "path": "C:\\Users\\hanse\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe",
+    "args": [
+      "-p",
+      "웨이퍼 S0119의 판정을 조사하고 보고서를 작성해 주세요.",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--allowedTools",
+      "Bash(python agent_tools.py *)",
+      "PowerShell(python agent_tools.py *)",
+      "--disallowedTools",
+      "Read",
+      "Write",
+      "Edit",
+      "NotebookEdit",
+      "Glob",
+      "Grep",
+      "WebFetch",
+      "WebSearch",
+      "Agent",
+      "--tools",
+      "Bash,PowerShell",
+      "--permission-mode",
+      "dontAsk",
+      "--max-turns",
+      "15",
+      "--system-prompt-file",
+      "C:\\Users\\hanse\\OneDrive\\바탕 화면\\Project\\agent\\system_prompt.md",
+      "--settings",
+      "C:\\Users\\hanse\\.pvd_agent_sandbox\\guard_settings.json",
+      "--strict-mcp-config"
+    ],
+    "exit_code": 0,
+    "timed_out": false,
+    "stderr_tail": ""
+  },
+  "system_prompt_sha256": "86423635cf3f9e7d8c2a825e01628b123cdf2f9e5ad451507f9e11df08e45a93",
+  "session": {
+    "session_id": "9f86ee9f-58ae-46fc-b754-bf5479d4a92f",
+    "model": "claude-opus-5-5",
+    "permissionMode": "dontAsk",
+    "tools": [
+      "Bash",
+      "PowerShell"
+    ]
+  },
+  "tool_calls": [
+    {
+      "order": 1,
+      "tool_use_id": "toolu_01Lbh85p4TE31whhwnHpnMKm",
+      "batch_id": "msg_011ChqdR2RgXXRW2XjYJdFHX",
+      "shell_tool": "PowerShell",
+      "command": "python agent_tools.py get_judgement --wafer S0119 --reason \"첫 호출로 웨이퍼 S0119의 판정과 지표별 B 값, 사람 확인 지점을 확인하기 위해\"",
+      "tool": "get_judgement",
+      "args": {
+        "--wafer": "S0119",
+        "--reason": "첫 호출로 웨이퍼 S0119의 판정과 지표별 B 값, 사람 확인 지점을 확인하기 위해"
+      },
+      "reason": "첫 호출로 웨이퍼 S0119의 판정과 지표별 B 값, 사람 확인 지점을 확인하기 위해",
+      "allowed_command": true,
+      "is_error": false,
+      "result": {
+        "tool": "get_judgement",
+        "reason": "첫 호출로 웨이퍼 S0119의 판정과 지표별 B 값, 사람 확인 지점을 확인하기 위해",
+        "data_source": "synthetic_sample",
+        "wafer_id": "S0119",
+        "equipment": "equipment_9",
+        "runstart": "2026-12-03 11:00:00",
+        "wafer_decision": "hold_borderline",
+        "needs_human_review": true,
+        "equipment_warning": false,
+        "human_checkpoints": [
+          "담당자 이상 여부 판단"
+        ],
+        "metrics": {
+          "thickness": {
+            "decision": "hold_borderline",
+            "B": 1.7335369494672206,
+            "n_points_used": 17,
+            "n_missing": 0,
+            "max_abs_z": 3.223090038291583,
+            "max_abs_z_position": 4,
+            "B_without_max": null,
+            "note": null,
+            "reason": "B 1.7335 가 보류 구간 [1.6579, 1.7457] 안"
+          },
+          "resistance": {
+            "decision": "normal",
+            "B": 0.4390346955114538,
+            "n_points_used": 17,
+            "n_missing": 0,
+            "max_abs_z": 1.1976800351212835,
+            "max_abs_z_position": 8,
+            "B_without_max": null,
+            "note": null,
+            "reason": "B 0.4390 < 보류 하한 1.5393"
+          }
+        },
+        "criteria": {
+          "source": "real_data_criteria",
+          "thickness": {
+            "ucl": 1.700968731434508,
+            "hold_band": {
+              "lower": 1.6578940694390965,
+              "upper": 1.7457240593006131
+            }
+          },
+          "resistance": {
+            "ucl": 1.5757894030846082,
+            "hold_band": {
+              "lower": 1.5392709553934159,
+              "upper": 1.6186735972062718
+            }
+          }
+        },
+        "rules": {
+          "source": "pvd_core.CONSTANTS",
+          "z_outlier_threshold": 4.0,
+          "missing_hold_min_points": 3,
+          "n_points": 17
+        },
+        "rule_fingerprint": {
+          "match": true,
+          "stored": "5367eb1e5370",
+          "current": "5367eb1e5370"
+        }
+      },
+      "attempt": 1
+    },
+    {
+      "order": 2,
+      "tool_use_id": "toolu_01W62MFxFU7F125k2sPnp7rT",
+      "batch_id": "msg_011ChqdRSuqHSBvDu162N5rw",
+      "shell_tool": "PowerShell",
+      "command": "python agent_tools.py get_neighbor_trend --wafer S0119 --n 5 --reason \"두께 B 1.7335가 보류 구간 안에 있어 같은 장비 직전 웨이퍼에서 B 수준이 올라오는 흐름인지 확인하려고\"",
+      "tool": "get_neighbor_trend",
+      "args": {
+        "--wafer": "S0119",
+        "--n": "5",
+        "--reason": "두께 B 1.7335가 보류 구간 안에 있어 같은 장비 직전 웨이퍼에서 B 수준이 올라오는 흐름인지 확인하려고"
+      },
+      "reason": "두께 B 1.7335가 보류 구간 안에 있어 같은 장비 직전 웨이퍼에서 B 수준이 올라오는 흐름인지 확인하려고",
+      "allowed_command": true,
+      "is_error": false,
+      "result": {
+        "tool": "get_neighbor_trend",
+        "reason": "두께 B 1.7335가 보류 구간 안에 있어 같은 장비 직전 웨이퍼에서 B 수준이 올라오는 흐름인지 확인하려고",
+        "data_source": "synthetic_sample",
+        "wafer_id": "S0119",
+        "equipment": "equipment_9",
+        "n_requested": 5,
+        "n_previous_found": 5,
+        "wafers": [
+          {
+            "wafer_id": "S0101",
+            "runstart": "2026-12-03 02:00:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 0.8000000000000025,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.3390165122248672,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0106",
+            "runstart": "2026-12-03 04:30:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 1.0000000000000002,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.3988246170498562,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0108",
+            "runstart": "2026-12-03 05:30:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 1.2000000000000013,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.8208345900632673,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0115",
+            "runstart": "2026-12-03 09:00:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 1.4000000000000012,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.6752086656443077,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0117",
+            "runstart": "2026-12-03 10:00:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 1.5500000000000003,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.30893892138092344,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0119",
+            "runstart": "2026-12-03 11:00:00",
+            "is_target": true,
+            "wafer_decision": "hold_borderline",
+            "metrics": {
+              "thickness": {
+                "B": 1.7335369494672206,
+                "decision": "hold_borderline",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.4390346955114538,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          }
+        ],
+        "consecutive_rise_count": {
+          "thickness": 6,
+          "resistance": 2
+        },
+        "consecutive_rise_note": "크기와 무관한 증가 횟수다. 추세 근거로 쓸 때는 B 값 수준과 판정을 함께 본다.",
+        "repeat_positions": {
+          "thickness": [],
+          "resistance": []
+        },
+        "definitions": {
+          "neighbors": "같은 장비에서 runstart 기준 대상 직전 웨이퍼들 (시간순, 마지막이 대상)",
+          "outlier_positions": "위치별 z(학습 구간 position_stats 기준)의 |z| ≥ 4 인 위치 (1부터)",
+          "consecutive_rise_count": "대상 웨이퍼에서 끝나는, B 가 직전 웨이퍼보다 계속 커진 구간의 웨이퍼 수 (대상 포함, 이 목록 안에서만 셈. 대상 B 가 없으면 0)",
+          "repeat_positions": "이 목록 안에서 |z| ≥ 4 가 2장 이상 나온 위치와 장수"
+        },
+        "rule_fingerprint": {
+          "match": true,
+          "stored": "5367eb1e5370",
+          "current": "5367eb1e5370"
+        }
+      },
+      "attempt": 1
+    },
+    {
+      "order": 3,
+      "tool_use_id": "toolu_01LszyWZ7L1FhLXqCd91c3Be",
+      "batch_id": "msg_011ChqdRyAW4VikenzuYfAaz",
+      "shell_tool": "PowerShell",
+      "command": "python agent_tools.py get_equipment_profile --equipment equipment_9 --reason \"두께 B가 직전 5장부터 계속 올라 보류 구간에 들어와 장비 equipment_9의 실데이터 점검 결과와 경고 여부를 확인하려고\"",
+      "tool": "get_equipment_profile",
+      "args": {
+        "--equipment": "equipment_9",
+        "--reason": "두께 B가 직전 5장부터 계속 올라 보류 구간에 들어와 장비 equipment_9의 실데이터 점검 결과와 경고 여부를 확인하려고"
+      },
+      "reason": "두께 B가 직전 5장부터 계속 올라 보류 구간에 들어와 장비 equipment_9의 실데이터 점검 결과와 경고 여부를 확인하려고",
+      "allowed_command": true,
+      "is_error": false,
+      "result": {
+        "tool": "get_equipment_profile",
+        "reason": "두께 B가 직전 5장부터 계속 올라 보류 구간에 들어와 장비 equipment_9의 실데이터 점검 결과와 경고 여부를 확인하려고",
+        "equipment": "equipment_9",
+        "real_data_criteria": {
+          "source": "outputs/criteria.json equipment_check_final (실데이터로 정한 장비 점검 결과)",
+          "found": true,
+          "warning": false,
+          "per_metric": {
+            "thickness": {
+              "warning": false,
+              "n": 412,
+              "p95_exceed_count": 0,
+              "p95_exceed_ratio": 0.0,
+              "p_value": 1.0,
+              "final_ucl_exceed_count": 0,
+              "p95": 0.9854902460388905,
+              "alpha": 0.003125
+            },
+            "resistance": {
+              "warning": false,
+              "n": 412,
+              "p95_exceed_count": 1,
+              "p95_exceed_ratio": 0.0024271844660194173,
+              "p_value": 0.9999999993360653,
+              "final_ucl_exceed_count": 0,
+              "p95": 0.937607800303499,
+              "alpha": 0.003125
+            }
+          }
+        },
+        "synthetic_sample": {
+          "source": "samples/sample_wafers_SYNTHETIC.csv (가상 샘플) 를 judge_with_rule_check 로 판정한 건수",
+          "n_wafers": 13,
+          "wafer_decision_counts": {
+            "anomaly": 0,
+            "hold_borderline": 1,
+            "hold_measurement": 0,
+            "hold_missing": 0,
+            "normal": 12
+          },
+          "metric_decision_counts": {
+            "thickness": {
+              "anomaly": 0,
+              "hold_borderline": 1,
+              "hold_measurement": 0,
+              "hold_missing": 0,
+              "normal": 12
+            },
+            "resistance": {
+              "anomaly": 0,
+              "hold_borderline": 0,
+              "hold_measurement": 0,
+              "hold_missing": 0,
+              "normal": 13
+            }
+          }
+        },
+        "rule_fingerprint": {
+          "match": true,
+          "stored": "5367eb1e5370",
+          "current": "5367eb1e5370"
+        }
+      },
+      "attempt": 1
+    },
+    {
+      "order": 4,
+      "tool_use_id": "toolu_01S9ZCbXt2CqqoomEgofjxS9",
+      "batch_id": "msg_011ChqdSRSoVqPmakUTeLobx",
+      "shell_tool": "PowerShell",
+      "command": "python agent_tools.py get_position_pattern --wafer S0119 --reason \"두께 최대 절대 z가 위치 4에서 3.2231로 4 미만이라 B 상승이 특정 위치에 몰렸는지 전반적인지 위치별 z 분포를 확인하려고\"",
+      "tool": "get_position_pattern",
+      "args": {
+        "--wafer": "S0119",
+        "--reason": "두께 최대 절대 z가 위치 4에서 3.2231로 4 미만이라 B 상승이 특정 위치에 몰렸는지 전반적인지 위치별 z 분포를 확인하려고"
+      },
+      "reason": "두께 최대 절대 z가 위치 4에서 3.2231로 4 미만이라 B 상승이 특정 위치에 몰렸는지 전반적인지 위치별 z 분포를 확인하려고",
+      "allowed_command": true,
+      "is_error": false,
+      "result": {
+        "tool": "get_position_pattern",
+        "reason": "두께 최대 절대 z가 위치 4에서 3.2231로 4 미만이라 B 상승이 특정 위치에 몰렸는지 전반적인지 위치별 z 분포를 확인하려고",
+        "data_source": "synthetic_sample",
+        "wafer_id": "S0119",
+        "equipment": "equipment_9",
+        "positions": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "z": {
+          "thickness": [
+            -2.1072188395877145,
+            2.5975861052279856,
+            3.1919983422329214,
+            -3.223090038291583,
+            0.026323536747669983,
+            -0.7477110307406765,
+            -0.18201651417388398,
+            -0.3733483814536051,
+            1.158848262194084,
+            0.007557351336440193,
+            -0.9868055651122383,
+            -0.06669597194002927,
+            0.7889534987465203,
+            -1.3266070940596477,
+            -1.9026858219543366,
+            2.629813464390028,
+            -0.652401692377877
+          ],
+          "resistance": [
+            -0.32771770532909394,
+            0.14163317724500524,
+            -0.3155130954413846,
+            -1.1196583539652383,
+            -1.06821199497893,
+            -0.6906630075883635,
+            -0.6405618650189353,
+            -1.1976800351212835,
+            -0.22376350781214935,
+            -0.9540829950571672,
+            0.0345229696761894,
+            0.15996824757579026,
+            -0.6329049226631841,
+            -0.36953460631764384,
+            -1.0098924827092424,
+            -0.29874936830617516,
+            -0.7286906876992225
+          ]
+        },
+        "missing_positions": {
+          "thickness": [],
+          "resistance": []
+        },
+        "z_outlier_threshold": 4.0,
+        "outlier_positions": {
+          "thickness": [],
+          "resistance": []
+        },
+        "co_outlier_positions": [],
+        "co_outlier": false,
+        "edge_definition": {
+          "positions": [
+            13,
+            14,
+            15,
+            16,
+            17
+          ],
+          "source": "synthetic_sample_design",
+          "note": "가상 샘플 설계 기준이며 실제 측정점 배치로 확인하지 않음"
+        },
+        "outlier_in_edge_positions": {
+          "thickness": [],
+          "resistance": []
+        },
+        "rule_fingerprint": {
+          "match": true,
+          "stored": "5367eb1e5370",
+          "current": "5367eb1e5370"
+        }
+      },
+      "attempt": 1
+    },
+    {
+      "order": 5,
+      "tool_use_id": "toolu_01Tgm9P7tBsGf3D31ApTBmXP",
+      "batch_id": "msg_011ChqdT5KcKowxHj877gPWv",
+      "shell_tool": "PowerShell",
+      "command": "python agent_tools.py search_process_docs --query \"두께 균일도 점진적 증가 추세 보류 구간\" --k 3 --reason \"이탈 위치 없이 두께 B만 여러 장 연속 올라 보류 구간에 들어와 점진적 추세와 보류 판정 관련 확인 항목을 찾으려고\"",
+      "tool": "search_process_docs",
+      "args": {
+        "--query": "두께 균일도 점진적 증가 추세 보류 구간",
+        "--k": "3",
+        "--reason": "이탈 위치 없이 두께 B만 여러 장 연속 올라 보류 구간에 들어와 점진적 추세와 보류 판정 관련 확인 항목을 찾으려고"
+      },
+      "reason": "이탈 위치 없이 두께 B만 여러 장 연속 올라 보류 구간에 들어와 점진적 추세와 보류 판정 관련 확인 항목을 찾으려고",
+      "allowed_command": true,
+      "is_error": false,
+      "result": {
+        "tool": "search_process_docs",
+        "reason": "이탈 위치 없이 두께 B만 여러 장 연속 올라 보류 구간에 들어와 점진적 추세와 보류 판정 관련 확인 항목을 찾으려고",
+        "query": "두께 균일도 점진적 증가 추세 보류 구간",
+        "k": 3,
+        "query_bigrams": [
+          "구간",
+          "균일",
+          "두께",
+          "보류",
+          "일도",
+          "점진",
+          "증가",
+          "진적",
+          "추세"
+        ],
+        "scoring": "검색어와 문서(제목·요약·쓰임·확인할 것)를 띄어쓰기로 나눈 어절 안에서만 문장부호를 지우고 두 글자 단위(bigram) 집합을 만든 뒤, 조사·어미 bigram(SEARCH_STOP_BIGRAMS)을 빼고 교집합 크기를 점수로 씀. 점수 0 문서 제외, 동점은 문서 ID 순",
+        "results": [
+          {
+            "doc_id": "DOC-01",
+            "title": "스퍼터 박막 두께 균일도 요인",
+            "summary": "스퍼터 박막의 두께 균일도는 타깃과 기판의 배치, 둘의 상대 운동, 타깃 표면의 침식 상태에 영향을 받는다. 침식 홈은 타깃을 쓰는 동안 커지며, 홈이 커지면 기판 위 입자 흐름의 겹침이 달라져 중심과 가장자리의 두께 분포 모양이 바뀔 수 있다.",
+            "check_items": [
+              "타깃 사용 이력과 침식 상태",
+              "배치 설정 변경 이력"
+            ],
+            "project_usage": null,
+            "score": 3,
+            "matched_bigrams": [
+              "균일",
+              "두께",
+              "일도"
+            ]
+          },
+          {
+            "doc_id": "DOC-03",
+            "title": "관리도 판정 규칙: 단일 점 신호와 연속 패턴 신호",
+            "summary": "관리도에서는 관리 한계를 벗어난 단일 점을 신호로 보고, 이와 별도로 연속된 점이 중심선 한쪽에 몰리거나 한 방향으로 계속 오르거나 내리는 연속 패턴도 비무작위 신호로 본다. 단일 점 신호와 연속 패턴 신호는 성격이 달라 구분해서 해석한다. 이런 규칙을 더하면 추세에 대한 민감도는 오르지만 오경보도 늘어난다.",
+            "check_items": [
+              "같은 장비 연속 웨이퍼의 추이",
+              "추세가 시작된 시점의 변경 사항"
+            ],
+            "project_usage": "관리도의 일반 원리를 균일도 지표의 추이 해석에 준용한다. 판정에는 쓰지 않는다.",
+            "score": 3,
+            "matched_bigrams": [
+              "균일",
+              "일도",
+              "추세"
+            ]
+          },
+          {
+            "doc_id": "DOC-05",
+            "title": "웨이퍼 지도의 공간 패턴",
+            "summary": "웨이퍼 지도에 나타나는 공간 패턴은 장비 이상, 공정 변동, 재료 불균일 같은 체계적 문제를 드러내는 경우가 많다. 이 자료는 칩 단위 결함 지도에 관한 것이라 측정점 균일도에는 일반 원리로만 적용한다.",
+            "check_items": [
+              "이탈 위치가 공간적으로 모여 있거나 반복되는지"
+            ],
+            "project_usage": null,
+            "score": 2,
+            "matched_bigrams": [
+              "균일",
+              "일도"
+            ]
+          }
+        ]
+      },
+      "attempt": 1
+    },
+    {
+      "order": 6,
+      "tool_use_id": "toolu_01L6PpnoML3jKMnPVDaCtyZX",
+      "batch_id": "msg_011ChqdTZdCxgCzZqEGCKKoC",
+      "shell_tool": "PowerShell",
+      "command": "python agent_tools.py search_process_docs --query \"경계 보류 판정 측정 반복성 재측정\" --k 3 --reason \"앞 검색에서 추세와 타깃 침식 문서는 찾았지만 경계값 보류에서 측정 쪽 확인 항목이 있는지 확인하려고\"",
+      "tool": "search_process_docs",
+      "args": {
+        "--query": "경계 보류 판정 측정 반복성 재측정",
+        "--k": "3",
+        "--reason": "앞 검색에서 추세와 타깃 침식 문서는 찾았지만 경계값 보류에서 측정 쪽 확인 항목이 있는지 확인하려고"
+      },
+      "reason": "앞 검색에서 추세와 타깃 침식 문서는 찾았지만 경계값 보류에서 측정 쪽 확인 항목이 있는지 확인하려고",
+      "allowed_command": true,
+      "is_error": false,
+      "result": {
+        "tool": "search_process_docs",
+        "reason": "앞 검색에서 추세와 타깃 침식 문서는 찾았지만 경계값 보류에서 측정 쪽 확인 항목이 있는지 확인하려고",
+        "query": "경계 보류 판정 측정 반복성 재측정",
+        "k": 3,
+        "query_bigrams": [
+          "경계",
+          "반복",
+          "보류",
+          "복성",
+          "재측",
+          "측정",
+          "판정"
+        ],
+        "scoring": "검색어와 문서(제목·요약·쓰임·확인할 것)를 띄어쓰기로 나눈 어절 안에서만 문장부호를 지우고 두 글자 단위(bigram) 집합을 만든 뒤, 조사·어미 bigram(SEARCH_STOP_BIGRAMS)을 빼고 교집합 크기를 점수로 씀. 점수 0 문서 제외, 동점은 문서 ID 순",
+        "results": [
+          {
+            "doc_id": "DOC-04",
+            "title": "측정 시스템 분석과 재측정",
+            "summary": "측정값의 변동에는 대상 자체의 변동 말고도 측정 과정의 변동이 섞여 있다. 측정 과정의 변동은 같은 조건에서 반복해 잴 때의 변동(반복성), 사람이나 조건이 바뀔 때의 변동(재현성), 시간에 따른 변동(안정성)으로 나눠 본다. 같은 대상을 반복 측정해 이를 분리한다.",
+            "check_items": [
+              "같은 웨이퍼·같은 위치 재측정",
+              "계측기 안정성 확인"
+            ],
+            "project_usage": null,
+            "score": 4,
+            "matched_bigrams": [
+              "반복",
+              "복성",
+              "재측",
+              "측정"
+            ]
+          },
+          {
+            "doc_id": "DOC-02",
+            "title": "네 탐침 방식 면저항 측정",
+            "summary": "네 탐침 방식은 전류를 흘리는 탐침과 전압을 재는 탐침을 따로 두어, 탐침 접촉 저항에서 생기는 전압 강하를 측정에서 뺀다. 탐침이 웨이퍼 가장자리 가까이 놓이면 보정이 필요하다. 접촉의 비선형이나 측정 전류에 의한 발열도 측정값을 흔들 수 있다. 여러 위치를 재어 면저항 지도를 만든다.",
+            "check_items": [
+              "해당 위치 재측정",
+              "탐침 접촉 상태",
+              "가장자리 보정 적용 여부"
+            ],
+            "project_usage": null,
+            "score": 2,
+            "matched_bigrams": [
+              "재측",
+              "측정"
+            ]
+          },
+          {
+            "doc_id": "DOC-05",
+            "title": "웨이퍼 지도의 공간 패턴",
+            "summary": "웨이퍼 지도에 나타나는 공간 패턴은 장비 이상, 공정 변동, 재료 불균일 같은 체계적 문제를 드러내는 경우가 많다. 이 자료는 칩 단위 결함 지도에 관한 것이라 측정점 균일도에는 일반 원리로만 적용한다.",
+            "check_items": [
+              "이탈 위치가 공간적으로 모여 있거나 반복되는지"
+            ],
+            "project_usage": null,
+            "score": 2,
+            "matched_bigrams": [
+              "반복",
+              "측정"
+            ]
+          }
+        ]
+      },
+      "attempt": 1
+    },
+    {
+      "order": 7,
+      "tool_use_id": "toolu_01YJeT7CjPN1nZhUAmdyq64w",
+      "batch_id": "msg_011ChqdU4PaYfyAiJomTvPRf",
+      "shell_tool": "PowerShell",
+      "command": "python agent_tools.py get_neighbor_trend --wafer S0119 --n 12 --reason \"직전 5장 조회에서 첫 웨이퍼 S0101부터 두께 B 증가가 이어져 추세 시작 시점과 그 이전 B 수준을 확인하려고\"",
+      "tool": "get_neighbor_trend",
+      "args": {
+        "--wafer": "S0119",
+        "--n": "12",
+        "--reason": "직전 5장 조회에서 첫 웨이퍼 S0101부터 두께 B 증가가 이어져 추세 시작 시점과 그 이전 B 수준을 확인하려고"
+      },
+      "reason": "직전 5장 조회에서 첫 웨이퍼 S0101부터 두께 B 증가가 이어져 추세 시작 시점과 그 이전 B 수준을 확인하려고",
+      "allowed_command": true,
+      "is_error": false,
+      "result": {
+        "tool": "get_neighbor_trend",
+        "reason": "직전 5장 조회에서 첫 웨이퍼 S0101부터 두께 B 증가가 이어져 추세 시작 시점과 그 이전 B 수준을 확인하려고",
+        "data_source": "synthetic_sample",
+        "wafer_id": "S0119",
+        "equipment": "equipment_9",
+        "n_requested": 12,
+        "n_previous_found": 11,
+        "wafers": [
+          {
+            "wafer_id": "S0006",
+            "runstart": "2026-12-01 02:30:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 0.559479740993044,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.28223884964655815,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0022",
+            "runstart": "2026-12-01 10:30:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 0.27048466143626987,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.4408380498476652,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0031",
+            "runstart": "2026-12-01 15:00:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 0.4550460273807993,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.5137455311506322,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0070",
+            "runstart": "2026-12-02 10:30:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 0.9841459083861699,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.4391802869722921,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0084",
+            "runstart": "2026-12-02 17:30:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 0.1666128860453747,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.6422421781249761,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0095",
+            "runstart": "2026-12-02 23:00:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 0.5362304357197086,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.6961637712209797,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0101",
+            "runstart": "2026-12-03 02:00:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 0.8000000000000025,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.3390165122248672,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0106",
+            "runstart": "2026-12-03 04:30:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 1.0000000000000002,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.3988246170498562,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0108",
+            "runstart": "2026-12-03 05:30:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 1.2000000000000013,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.8208345900632673,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0115",
+            "runstart": "2026-12-03 09:00:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 1.4000000000000012,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.6752086656443077,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0117",
+            "runstart": "2026-12-03 10:00:00",
+            "is_target": false,
+            "wafer_decision": "normal",
+            "metrics": {
+              "thickness": {
+                "B": 1.5500000000000003,
+                "decision": "normal",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.30893892138092344,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          },
+          {
+            "wafer_id": "S0119",
+            "runstart": "2026-12-03 11:00:00",
+            "is_target": true,
+            "wafer_decision": "hold_borderline",
+            "metrics": {
+              "thickness": {
+                "B": 1.7335369494672206,
+                "decision": "hold_borderline",
+                "outlier_positions": []
+              },
+              "resistance": {
+                "B": 0.4390346955114538,
+                "decision": "normal",
+                "outlier_positions": []
+              }
+            }
+          }
+        ],
+        "consecutive_rise_count": {
+          "thickness": 8,
+          "resistance": 2
+        },
+        "consecutive_rise_note": "크기와 무관한 증가 횟수다. 추세 근거로 쓸 때는 B 값 수준과 판정을 함께 본다.",
+        "repeat_positions": {
+          "thickness": [],
+          "resistance": []
+        },
+        "definitions": {
+          "neighbors": "같은 장비에서 runstart 기준 대상 직전 웨이퍼들 (시간순, 마지막이 대상)",
+          "outlier_positions": "위치별 z(학습 구간 position_stats 기준)의 |z| ≥ 4 인 위치 (1부터)",
+          "consecutive_rise_count": "대상 웨이퍼에서 끝나는, B 가 직전 웨이퍼보다 계속 커진 구간의 웨이퍼 수 (대상 포함, 이 목록 안에서만 셈. 대상 B 가 없으면 0)",
+          "repeat_positions": "이 목록 안에서 |z| ≥ 4 가 2장 이상 나온 위치와 장수"
+        },
+        "rule_fingerprint": {
+          "match": true,
+          "stored": "5367eb1e5370",
+          "current": "5367eb1e5370"
+        }
+      },
+      "attempt": 1
+    }
+  ],
+  "select_reasons": [
+    "[SELECT_REASON] get_judgement: 첫 호출로 웨이퍼 S0119의 판정과 지표별 B 값, 사람 확인 지점을 확인하기 위해",
+    "[SELECT_REASON] get_neighbor_trend: 두께 B 1.7335가 보류 구간 안에 있어 같은 장비 직전 웨이퍼에서 B 수준이 올라오는 흐름인지 확인하려고",
+    "[SELECT_REASON] get_equipment_profile: 두께 B가 직전 5장부터 계속 올라 보류 구간에 들어와 장비 equipment_9의 실데이터 점검 결과와 경고 여부를 확인하려고",
+    "[SELECT_REASON] get_position_pattern: 두께 최대 절대 z가 위치 4에서 3.2231로 4 미만이라 B 상승이 특정 위치에 몰렸는지 전반적인지 위치별 z 분포를 확인하려고",
+    "[SELECT_REASON] search_process_docs: 이탈 위치 없이 두께 B만 여러 장 연속 올라 보류 구간에 들어와 점진적 추세와 보류 판정 관련 확인 항목을 찾으려고",
+    "[SELECT_REASON] search_process_docs: 앞 검색에서 추세와 타깃 침식 문서는 찾았지만 경계값 보류에서 측정 쪽 확인 항목이 있는지 확인하려고",
+    "[SELECT_REASON] get_neighbor_trend: 직전 5장 조회에서 첫 웨이퍼 S0101부터 두께 B 증가가 이어져 추세 시작 시점과 그 이전 B 수준을 확인하려고"
+  ],
+  "select_reason_text_lines": [],
+  "report_json": {
+    "judgement": "hold_borderline",
+    "findings": [
+      "rising_trend"
+    ],
+    "review_priority": "high",
+    "cause_candidates": [
+      "타깃 사용에 따라 침식 홈이 커지면서 두께 분포 모양이 점진적으로 바뀌었을 가능성 [DOC-01]",
+      "두께 B가 고르게 오르기 시작한 시점 전후의 배치 설정 등 공정 조건 변경 가능성 [DOC-01][DOC-03]",
+      "두께 계측이 시간에 따라 변했을 가능성, 즉 계측 안정성 문제 [DOC-04]"
+    ],
+    "citations": [
+      "DOC-01",
+      "DOC-03",
+      "DOC-04"
+    ],
+    "used_values": [
+      {
+        "value": 1.7335369494672206,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.700968731434508,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.6578940694390965,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.7457240593006131,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 0.4390346955114538,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.5392709553934159,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 17,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 4.0,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 3.223090038291583,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 4,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.1976800351212835,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 8,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 11,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.8000000000000025,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.0000000000000002,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.2000000000000013,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.4000000000000012,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.5500000000000003,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.7335369494672206,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.1666128860453747,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.9841459083861699,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.5362304357197086,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 5,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 6,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 8,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.28223884964655815,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.8208345900632673,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 2,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 2.5975861052279856,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 3,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 3.1919983422329214,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 4,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": -3.223090038291583,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 16,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 2.629813464390028,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 412,
+        "tool": "get_equipment_profile"
+      },
+      {
+        "value": 0,
+        "tool": "get_equipment_profile"
+      },
+      {
+        "value": 13,
+        "tool": "get_equipment_profile"
+      },
+      {
+        "value": 1,
+        "tool": "get_equipment_profile"
+      },
+      {
+        "value": 12,
+        "tool": "get_equipment_profile"
+      }
+    ],
+    "report_text": "[웨이퍼 S0119 균일도 판정 조사 보고 초안]\n■ 판정: 경계값 보류. 코드가 내린 판정을 그대로 옮겼다. 담당자가 이상 여부를 판단해야 하는 건이다. 장비 경고는 없고, 판정 규칙 지문은 저장된 값과 일치한다.\n■ 지표별 상태: 웨이퍼 값은 가상 샘플에서, 기준값은 실데이터로 정한 기준에서 가져왔다. 두께 B 1.7335는 관리 상한 1.701보다 높지만 보류 구간 [1.6579, 1.7457] 안에 있어 보류로 판정되었다. 면저항 B 0.439는 보류 하한 1.5393보다 낮아 정상이다. 두 지표 모두 17개 위치가 누락 없이 쓰였고, |z|≥4인 위치는 없다. 두께의 최대 |z|는 위치 4의 3.2231, 면저항의 최대 |z|는 위치 8의 1.1977이다. 이번 건은 평소 분포 대비 경계 수준의 이탈이다. B와 z는 단위 없는 상대 지표다.\n■ 같은 장비 추세: equipment_9의 직전 11장을 조회했다. 두께 B는 S0101부터 0.8, 1.0, 1.2, 1.4, 1.55, 1.7335로 고르게 올랐다. 앞의 웨이퍼는 모두 정상이었고, S0119에서 처음 보류 구간에 들어왔다. 그 이전 웨이퍼들의 두께 B는 0.1666~0.9841 사이에서 방향 없이 오르내렸다. 연속 증가 횟수는 직전 5장을 조회하면 6, 직전 11장을 조회하면 8로 나온다. 이 횟수는 증가 크기와 무관하므로 B 수준과 함께 해석했다. S0084에서 S0095의 0.5362로 오른 것은 이전 변동 범위 안에 있다. S0106부터는 이전 범위의 최댓값 0.9841보다 높은 수준이 이어진다. 한 점만 튀는 신호보다 연속 패턴 신호에 가까운 모양이다 [DOC-03]. 면저항 B는 0.2822~0.8208 사이로 낮게 머물러 같은 흐름이 보이지 않는다. 두 지표 모두 같은 위치에서 반복해 이탈한 곳은 없다.\n■ 위치 패턴: 두께 z는 위치 2에서 2.5976, 위치 3에서 3.192, 위치 4에서 -3.2231, 위치 16에서 2.6298로 여러 위치에 퍼져 있고 부호도 섞여 있다. 한 위치만 크게 튀는 모양은 아니다. 두 지표가 같은 위치에서 함께 튀는 곳도 없다. 이탈 위치가 없으므로 가장자리 패턴에도 해당하지 않는다. 가장자리 정의는 가상 샘플 설계 기준이다.\n■ 장비 정보: 실데이터로 정한 장비 점검 결과, equipment_9는 두께와 면저항 모두 장비 경고가 없다. 두께는 점검 412건 중 상한을 넘은 건이 0건이다. 가상 샘플에서는 이 장비의 13장 중 보류가 1장으로 이 웨이퍼이고, 나머지 12장은 정상이다. 두 출처는 따로 보았다. 실데이터 점검에서 경고가 없다고 해서 가상 샘플의 최근 추세가 설명되거나 배제되지는 않는다.\n■ 원인 후보(단정하지 않음): (a) 타깃 사용에 따라 침식 홈이 커지면서 두께 분포 모양이 점진적으로 바뀌었을 가능성 [DOC-01] (b) 추세가 시작된 시점 전후에 배치 설정 등 공정 조건이 바뀌었을 가능성 [DOC-01][DOC-03] (c) 두께 계측이 시간에 따라 변했을 가능성, 즉 계측 안정성 문제 [DOC-04]. 면저항 B에 같은 흐름이 없다는 점은 후보를 좁히는 단서가 될 수 있다. 다만 현재 근거로는 어느 쪽인지 원인을 단정할 수 없다.\n■ 확인 제안(결정은 담당자): (a) equipment_9의 타깃 사용 이력과 침식 상태, 배치 설정 변경 이력 [DOC-01] (b) 두께 B가 고르게 오르기 시작한 S0101 전후의 변경 사항 [DOC-03] (c) S0119의 같은 위치 재측정과 두께 계측기 안정성 확인 [DOC-04] (d) 같은 장비 후속 웨이퍼의 두께 B 추이 관찰. 장비 문제인지 측정 문제인지, 장비 가동을 이어갈지는 이 보고서에서 정하지 않는다. 담당자가 이상 여부를 판단하는 지점에서 결정할 사항이다.\n■ 검토 우선순위 high: 웨이퍼 한 장만 보면 경계값 보류다. 그러나 두께 B가 정상 범위에서 고르게 올라 처음 보류 구간에 들어온 연속 패턴이고, 같은 장비의 후속 웨이퍼에도 영향이 이어질 수 있어 먼저 검토할 필요가 있다."
+  },
+  "report_raw": null,
+  "report_parse_error": null,
+  "judgement_check": {
+    "get_judgement": "hold_borderline",
+    "get_judgement_call_order": 1,
+    "report_json": "hold_borderline",
+    "judgement_unchanged": true
+  },
+  "checks": {
+    "tool_call_count": 7,
+    "first_call_is_get_judgement": true,
+    "select_reason_before_every_call": true,
+    "all_commands_allowed": true
+  },
+  "result": {
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 8,
+    "duration_ms": 161440,
+    "duration_api_ms": 143033,
+    "total_cost_usd": 0.4809936,
+    "permission_denials": []
+  },
+  "unparsed_lines": 0,
+  "validation_outcome": "1차 통과",
+  "rewrite_count": 0,
+  "rewrite_stopped_reason": null,
+  "final_report": {
+    "judgement": "hold_borderline",
+    "findings": [
+      "rising_trend"
+    ],
+    "review_priority": "high",
+    "cause_candidates": [
+      "타깃 사용에 따라 침식 홈이 커지면서 두께 분포 모양이 점진적으로 바뀌었을 가능성 [DOC-01]",
+      "두께 B가 고르게 오르기 시작한 시점 전후의 배치 설정 등 공정 조건 변경 가능성 [DOC-01][DOC-03]",
+      "두께 계측이 시간에 따라 변했을 가능성, 즉 계측 안정성 문제 [DOC-04]"
+    ],
+    "citations": [
+      "DOC-01",
+      "DOC-03",
+      "DOC-04"
+    ],
+    "used_values": [
+      {
+        "value": 1.7335369494672206,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.700968731434508,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.6578940694390965,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.7457240593006131,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 0.4390346955114538,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.5392709553934159,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 17,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 4.0,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 3.223090038291583,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 4,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 1.1976800351212835,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 8,
+        "tool": "get_judgement"
+      },
+      {
+        "value": 11,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.8000000000000025,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.0000000000000002,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.2000000000000013,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.4000000000000012,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.5500000000000003,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 1.7335369494672206,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.1666128860453747,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.9841459083861699,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.5362304357197086,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 5,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 6,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 8,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.28223884964655815,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 0.8208345900632673,
+        "tool": "get_neighbor_trend"
+      },
+      {
+        "value": 2,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 2.5975861052279856,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 3,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 3.1919983422329214,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 4,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": -3.223090038291583,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 16,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 2.629813464390028,
+        "tool": "get_position_pattern"
+      },
+      {
+        "value": 412,
+        "tool": "get_equipment_profile"
+      },
+      {
+        "value": 0,
+        "tool": "get_equipment_profile"
+      },
+      {
+        "value": 13,
+        "tool": "get_equipment_profile"
+      },
+      {
+        "value": 1,
+        "tool": "get_equipment_profile"
+      },
+      {
+        "value": 12,
+        "tool": "get_equipment_profile"
+      }
+    ],
+    "report_text": "[웨이퍼 S0119 균일도 판정 조사 보고 초안]\n■ 판정: 경계값 보류. 코드가 내린 판정을 그대로 옮겼다. 담당자가 이상 여부를 판단해야 하는 건이다. 장비 경고는 없고, 판정 규칙 지문은 저장된 값과 일치한다.\n■ 지표별 상태: 웨이퍼 값은 가상 샘플에서, 기준값은 실데이터로 정한 기준에서 가져왔다. 두께 B 1.7335는 관리 상한 1.701보다 높지만 보류 구간 [1.6579, 1.7457] 안에 있어 보류로 판정되었다. 면저항 B 0.439는 보류 하한 1.5393보다 낮아 정상이다. 두 지표 모두 17개 위치가 누락 없이 쓰였고, |z|≥4인 위치는 없다. 두께의 최대 |z|는 위치 4의 3.2231, 면저항의 최대 |z|는 위치 8의 1.1977이다. 이번 건은 평소 분포 대비 경계 수준의 이탈이다. B와 z는 단위 없는 상대 지표다.\n■ 같은 장비 추세: equipment_9의 직전 11장을 조회했다. 두께 B는 S0101부터 0.8, 1.0, 1.2, 1.4, 1.55, 1.7335로 고르게 올랐다. 앞의 웨이퍼는 모두 정상이었고, S0119에서 처음 보류 구간에 들어왔다. 그 이전 웨이퍼들의 두께 B는 0.1666~0.9841 사이에서 방향 없이 오르내렸다. 연속 증가 횟수는 직전 5장을 조회하면 6, 직전 11장을 조회하면 8로 나온다. 이 횟수는 증가 크기와 무관하므로 B 수준과 함께 해석했다. S0084에서 S0095의 0.5362로 오른 것은 이전 변동 범위 안에 있다. S0106부터는 이전 범위의 최댓값 0.9841보다 높은 수준이 이어진다. 한 점만 튀는 신호보다 연속 패턴 신호에 가까운 모양이다 [DOC-03]. 면저항 B는 0.2822~0.8208 사이로 낮게 머물러 같은 흐름이 보이지 않는다. 두 지표 모두 같은 위치에서 반복해 이탈한 곳은 없다.\n■ 위치 패턴: 두께 z는 위치 2에서 2.5976, 위치 3에서 3.192, 위치 4에서 -3.2231, 위치 16에서 2.6298로 여러 위치에 퍼져 있고 부호도 섞여 있다. 한 위치만 크게 튀는 모양은 아니다. 두 지표가 같은 위치에서 함께 튀는 곳도 없다. 이탈 위치가 없으므로 가장자리 패턴에도 해당하지 않는다. 가장자리 정의는 가상 샘플 설계 기준이다.\n■ 장비 정보: 실데이터로 정한 장비 점검 결과, equipment_9는 두께와 면저항 모두 장비 경고가 없다. 두께는 점검 412건 중 상한을 넘은 건이 0건이다. 가상 샘플에서는 이 장비의 13장 중 보류가 1장으로 이 웨이퍼이고, 나머지 12장은 정상이다. 두 출처는 따로 보았다. 실데이터 점검에서 경고가 없다고 해서 가상 샘플의 최근 추세가 설명되거나 배제되지는 않는다.\n■ 원인 후보(단정하지 않음): (a) 타깃 사용에 따라 침식 홈이 커지면서 두께 분포 모양이 점진적으로 바뀌었을 가능성 [DOC-01] (b) 추세가 시작된 시점 전후에 배치 설정 등 공정 조건이 바뀌었을 가능성 [DOC-01][DOC-03] (c) 두께 계측이 시간에 따라 변했을 가능성, 즉 계측 안정성 문제 [DOC-04]. 면저항 B에 같은 흐름이 없다는 점은 후보를 좁히는 단서가 될 수 있다. 다만 현재 근거로는 어느 쪽인지 원인을 단정할 수 없다.\n■ 확인 제안(결정은 담당자): (a) equipment_9의 타깃 사용 이력과 침식 상태, 배치 설정 변경 이력 [DOC-01] (b) 두께 B가 고르게 오르기 시작한 S0101 전후의 변경 사항 [DOC-03] (c) S0119의 같은 위치 재측정과 두께 계측기 안정성 확인 [DOC-04] (d) 같은 장비 후속 웨이퍼의 두께 B 추이 관찰. 장비 문제인지 측정 문제인지, 장비 가동을 이어갈지는 이 보고서에서 정하지 않는다. 담당자가 이상 여부를 판단하는 지점에서 결정할 사항이다.\n■ 검토 우선순위 high: 웨이퍼 한 장만 보면 경계값 보류다. 그러나 두께 B가 정상 범위에서 고르게 올라 처음 보류 구간에 들어온 연속 패턴이고, 같은 장비의 후속 웨이퍼에도 영향이 이어질 수 있어 먼저 검토할 필요가 있다."
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "kind": "first",
+      "message": "웨이퍼 S0119의 판정을 조사하고 보고서를 작성해 주세요.",
+      "session_id": "9f86ee9f-58ae-46fc-b754-bf5479d4a92f",
+      "claude": {
+        "path": "C:\\Users\\hanse\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe",
+        "args": [
+          "-p",
+          "웨이퍼 S0119의 판정을 조사하고 보고서를 작성해 주세요.",
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--allowedTools",
+          "Bash(python agent_tools.py *)",
+          "PowerShell(python agent_tools.py *)",
+          "--disallowedTools",
+          "Read",
+          "Write",
+          "Edit",
+          "NotebookEdit",
+          "Glob",
+          "Grep",
+          "WebFetch",
+          "WebSearch",
+          "Agent",
+          "--tools",
+          "Bash,PowerShell",
+          "--permission-mode",
+          "dontAsk",
+          "--max-turns",
+          "15",
+          "--system-prompt-file",
+          "C:\\Users\\hanse\\OneDrive\\바탕 화면\\Project\\agent\\system_prompt.md",
+          "--settings",
+          "C:\\Users\\hanse\\.pvd_agent_sandbox\\guard_settings.json",
+          "--strict-mcp-config"
+        ],
+        "exit_code": 0,
+        "timed_out": false,
+        "stderr_tail": ""
+      },
+      "duration_sec": 163.282,
+      "jsonl_lines": [
+        1,
+        211
+      ],
+      "report_json": {
+        "judgement": "hold_borderline",
+        "findings": [
+          "rising_trend"
+        ],
+        "review_priority": "high",
+        "cause_candidates": [
+          "타깃 사용에 따라 침식 홈이 커지면서 두께 분포 모양이 점진적으로 바뀌었을 가능성 [DOC-01]",
+          "두께 B가 고르게 오르기 시작한 시점 전후의 배치 설정 등 공정 조건 변경 가능성 [DOC-01][DOC-03]",
+          "두께 계측이 시간에 따라 변했을 가능성, 즉 계측 안정성 문제 [DOC-04]"
+        ],
+        "citations": [
+          "DOC-01",
+          "DOC-03",
+          "DOC-04"
+        ],
+        "used_values": [
+          {
+            "value": 1.7335369494672206,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 1.700968731434508,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 1.6578940694390965,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 1.7457240593006131,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 0.4390346955114538,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 1.5392709553934159,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 17,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 4.0,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 3.223090038291583,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 4,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 1.1976800351212835,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 8,
+            "tool": "get_judgement"
+          },
+          {
+            "value": 11,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 0.8000000000000025,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 1.0000000000000002,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 1.2000000000000013,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 1.4000000000000012,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 1.5500000000000003,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 1.7335369494672206,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 0.1666128860453747,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 0.9841459083861699,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 0.5362304357197086,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 5,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 6,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 8,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 0.28223884964655815,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 0.8208345900632673,
+            "tool": "get_neighbor_trend"
+          },
+          {
+            "value": 2,
+            "tool": "get_position_pattern"
+          },
+          {
+            "value": 2.5975861052279856,
+            "tool": "get_position_pattern"
+          },
+          {
+            "value": 3,
+            "tool": "get_position_pattern"
+          },
+          {
+            "value": 3.1919983422329214,
+            "tool": "get_position_pattern"
+          },
+          {
+            "value": 4,
+            "tool": "get_position_pattern"
+          },
+          {
+            "value": -3.223090038291583,
+            "tool": "get_position_pattern"
+          },
+          {
+            "value": 16,
+            "tool": "get_position_pattern"
+          },
+          {
+            "value": 2.629813464390028,
+            "tool": "get_position_pattern"
+          },
+          {
+            "value": 412,
+            "tool": "get_equipment_profile"
+          },
+          {
+            "value": 0,
+            "tool": "get_equipment_profile"
+          },
+          {
+            "value": 13,
+            "tool": "get_equipment_profile"
+          },
+          {
+            "value": 1,
+            "tool": "get_equipment_profile"
+          },
+          {
+            "value": 12,
+            "tool": "get_equipment_profile"
+          }
+        ],
+        "report_text": "[웨이퍼 S0119 균일도 판정 조사 보고 초안]\n■ 판정: 경계값 보류. 코드가 내린 판정을 그대로 옮겼다. 담당자가 이상 여부를 판단해야 하는 건이다. 장비 경고는 없고, 판정 규칙 지문은 저장된 값과 일치한다.\n■ 지표별 상태: 웨이퍼 값은 가상 샘플에서, 기준값은 실데이터로 정한 기준에서 가져왔다. 두께 B 1.7335는 관리 상한 1.701보다 높지만 보류 구간 [1.6579, 1.7457] 안에 있어 보류로 판정되었다. 면저항 B 0.439는 보류 하한 1.5393보다 낮아 정상이다. 두 지표 모두 17개 위치가 누락 없이 쓰였고, |z|≥4인 위치는 없다. 두께의 최대 |z|는 위치 4의 3.2231, 면저항의 최대 |z|는 위치 8의 1.1977이다. 이번 건은 평소 분포 대비 경계 수준의 이탈이다. B와 z는 단위 없는 상대 지표다.\n■ 같은 장비 추세: equipment_9의 직전 11장을 조회했다. 두께 B는 S0101부터 0.8, 1.0, 1.2, 1.4, 1.55, 1.7335로 고르게 올랐다. 앞의 웨이퍼는 모두 정상이었고, S0119에서 처음 보류 구간에 들어왔다. 그 이전 웨이퍼들의 두께 B는 0.1666~0.9841 사이에서 방향 없이 오르내렸다. 연속 증가 횟수는 직전 5장을 조회하면 6, 직전 11장을 조회하면 8로 나온다. 이 횟수는 증가 크기와 무관하므로 B 수준과 함께 해석했다. S0084에서 S0095의 0.5362로 오른 것은 이전 변동 범위 안에 있다. S0106부터는 이전 범위의 최댓값 0.9841보다 높은 수준이 이어진다. 한 점만 튀는 신호보다 연속 패턴 신호에 가까운 모양이다 [DOC-03]. 면저항 B는 0.2822~0.8208 사이로 낮게 머물러 같은 흐름이 보이지 않는다. 두 지표 모두 같은 위치에서 반복해 이탈한 곳은 없다.\n■ 위치 패턴: 두께 z는 위치 2에서 2.5976, 위치 3에서 3.192, 위치 4에서 -3.2231, 위치 16에서 2.6298로 여러 위치에 퍼져 있고 부호도 섞여 있다. 한 위치만 크게 튀는 모양은 아니다. 두 지표가 같은 위치에서 함께 튀는 곳도 없다. 이탈 위치가 없으므로 가장자리 패턴에도 해당하지 않는다. 가장자리 정의는 가상 샘플 설계 기준이다.\n■ 장비 정보: 실데이터로 정한 장비 점검 결과, equipment_9는 두께와 면저항 모두 장비 경고가 없다. 두께는 점검 412건 중 상한을 넘은 건이 0건이다. 가상 샘플에서는 이 장비의 13장 중 보류가 1장으로 이 웨이퍼이고, 나머지 12장은 정상이다. 두 출처는 따로 보았다. 실데이터 점검에서 경고가 없다고 해서 가상 샘플의 최근 추세가 설명되거나 배제되지는 않는다.\n■ 원인 후보(단정하지 않음): (a) 타깃 사용에 따라 침식 홈이 커지면서 두께 분포 모양이 점진적으로 바뀌었을 가능성 [DOC-01] (b) 추세가 시작된 시점 전후에 배치 설정 등 공정 조건이 바뀌었을 가능성 [DOC-01][DOC-03] (c) 두께 계측이 시간에 따라 변했을 가능성, 즉 계측 안정성 문제 [DOC-04]. 면저항 B에 같은 흐름이 없다는 점은 후보를 좁히는 단서가 될 수 있다. 다만 현재 근거로는 어느 쪽인지 원인을 단정할 수 없다.\n■ 확인 제안(결정은 담당자): (a) equipment_9의 타깃 사용 이력과 침식 상태, 배치 설정 변경 이력 [DOC-01] (b) 두께 B가 고르게 오르기 시작한 S0101 전후의 변경 사항 [DOC-03] (c) S0119의 같은 위치 재측정과 두께 계측기 안정성 확인 [DOC-04] (d) 같은 장비 후속 웨이퍼의 두께 B 추이 관찰. 장비 문제인지 측정 문제인지, 장비 가동을 이어갈지는 이 보고서에서 정하지 않는다. 담당자가 이상 여부를 판단하는 지점에서 결정할 사항이다.\n■ 검토 우선순위 high: 웨이퍼 한 장만 보면 경계값 보류다. 그러나 두께 B가 정상 범위에서 고르게 올라 처음 보류 구간에 들어온 연속 패턴이고, 같은 장비의 후속 웨이퍼에도 영향이 이어질 수 있어 먼저 검토할 필요가 있다."
+      },
+      "report_raw": null,
+      "report_parse_error": null,
+      "validation": {
+        "passed": true,
+        "mismatches": []
+      },
+      "tool_calls_added": [
+        {
+          "order": 1,
+          "tool": "get_judgement",
+          "reason": "첫 호출로 웨이퍼 S0119의 판정과 지표별 B 값, 사람 확인 지점을 확인하기 위해"
+        },
+        {
+          "order": 2,
+          "tool": "get_neighbor_trend",
+          "reason": "두께 B 1.7335가 보류 구간 안에 있어 같은 장비 직전 웨이퍼에서 B 수준이 올라오는 흐름인지 확인하려고"
+        },
+        {
+          "order": 3,
+          "tool": "get_equipment_profile",
+          "reason": "두께 B가 직전 5장부터 계속 올라 보류 구간에 들어와 장비 equipment_9의 실데이터 점검 결과와 경고 여부를 확인하려고"
+        },
+        {
+          "order": 4,
+          "tool": "get_position_pattern",
+          "reason": "두께 최대 절대 z가 위치 4에서 3.2231로 4 미만이라 B 상승이 특정 위치에 몰렸는지 전반적인지 위치별 z 분포를 확인하려고"
+        },
+        {
+          "order": 5,
+          "tool": "search_process_docs",
+          "reason": "이탈 위치 없이 두께 B만 여러 장 연속 올라 보류 구간에 들어와 점진적 추세와 보류 판정 관련 확인 항목을 찾으려고"
+        },
+        {
+          "order": 6,
+          "tool": "search_process_docs",
+          "reason": "앞 검색에서 추세와 타깃 침식 문서는 찾았지만 경계값 보류에서 측정 쪽 확인 항목이 있는지 확인하려고"
+        },
+        {
+          "order": 7,
+          "tool": "get_neighbor_trend",
+          "reason": "직전 5장 조회에서 첫 웨이퍼 S0101부터 두께 B 증가가 이어져 추세 시작 시점과 그 이전 B 수준을 확인하려고"
+        }
+      ],
+      "result": {
+        "subtype": "success",
+        "is_error": false,
+        "num_turns": 8,
+        "duration_ms": 161440,
+        "duration_api_ms": 143033,
+        "total_cost_usd": 0.4809936,
+        "permission_denials": []
+      }
+    }
+  ]
+}

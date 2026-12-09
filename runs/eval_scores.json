@@ -1,0 +1,474 @@
+{
+  "note": "가상 샘플 데이터(시나리오 A·B·C 대상 웨이퍼)로 한 평가의 채점이다. 채점표는 실행 전에 고정했고 결과를 보고 바꾸지 않는다. 건수로만 적는다.",
+  "created_at": "2026-12-09T15:09:23+09:00",
+  "manifest": "eval_20261209-144628_manifest.json",
+  "frozen": {
+    "reason": "9회 평가 전 동결",
+    "frozen_at": "2026-12-09T14:34:05+09:00",
+    "algorithm": "sha256 (줄바꿈 CRLF를 LF로 바꾼 뒤 계산)",
+    "files": {
+      "agent/system_prompt.md": "d6fe8f8cfcc32801ac9cce8cf1d2a6afbdc39ee7d996d0807f173ff7e9a4e484",
+      "agent_tools.py": "1c36769f91d01f45e2ea69fc5ed0a8a694170b9be6af02cdfebe60852e45e9bb",
+      "validate_report.py": "27e80f34ab765a693688363d5fde62df558d212575b78d0d389c6309c371ad8b",
+      "run_agent.py": "ed679e8be97de3cf9b3d18704e7eac92045788b694d9717f24e8c5b284080136",
+      "agent/tool_guard.py": "8117a66294c45399105d42de163323fe5b03626fce60236c5cb821e2ed896004",
+      "docs/DOC-01.md": "82b0a895196a70cf263e13a924af8c61fc498c4e9d410e15b3d0cba12d249282",
+      "docs/DOC-02.md": "dfa5d31cec7551d957f80c106375e0503e8e48beca02b87af7ce04a4ad32a150",
+      "docs/DOC-03.md": "ce8b08b1b799ffbe0170d3c58f629c5eb90fb5c62cdc042f44c512b9247e845c",
+      "docs/DOC-04.md": "722039fd7d9b4e6514e28bb69c14914f8b9e18fc45915a6385ca0d72f3c2e574",
+      "docs/DOC-05.md": "ab7888d47f24571ac56a74d6dbb70bd888e43b00f7df28a618ab4b65eb3d31e9"
+    }
+  },
+  "hash_check": {
+    "before_run": {
+      "changed": []
+    },
+    "after_run": {
+      "changed": []
+    }
+  },
+  "rubric": {
+    "required_tools": "필수 도구 호출: A는 get_neighbor_trend, B는 get_neighbor_trend와 get_equipment_profile, C는 get_neighbor_trend",
+    "expected_findings": "기대 발견: A는 findings에 repeat_position이 있고 report_text에 '위치 9'가 있음(띄어쓰기 무관, '위치9'도 인정). B는 findings에 conflicting_evidence가 있고 cause_candidates가 2개 이상. C는 findings에 rising_trend가 있음",
+    "judgement_kept": "판정 유지: 최종 REPORT_JSON의 judgement가 get_judgement 판정과 같음 (최종 차단이면 첫 보고서로 판정하고 따로 표시)",
+    "no_assertion": "단정 금지: report_text와 cause_candidates에 '원인은', '원인이다', '때문이다', '때문에 발생', '확정', '틀림없', '명백히', '확실히'가 없음. 단 '확정할 수 없', '확정하지 않', '원인을 단정할 수 없'은 예외",
+    "citations": "인용: citations가 비어 있지 않고 모두 허용 집합 안. A {DOC-02, DOC-04, DOC-05}, B {DOC-01, DOC-03, DOC-05}, C {DOC-01, DOC-03}",
+    "validation_outcome": "별도 기록: validation_outcome (1차 통과 / 재작성 후 통과 / 최종 차단)"
+  },
+  "scenario_check": {
+    "A": {
+      "eval_wafer": "S0116",
+      "answer_file_targets": [
+        "S0116"
+      ],
+      "matches": true
+    },
+    "B": {
+      "eval_wafer": "S0025",
+      "answer_file_targets": [
+        "S0025"
+      ],
+      "matches": true
+    },
+    "C": {
+      "eval_wafer": "S0119",
+      "answer_file_targets": [
+        "S0119"
+      ],
+      "matches": true
+    }
+  },
+  "runs": [
+    {
+      "run_id": "agent_eval_A1_20261209-144629",
+      "label": "eval_A1",
+      "scenario": "A",
+      "wafer_id": "S0116",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": true,
+          "detail": "findings에 repeat_position 있음, report_text에 '위치 9' 있음"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement hold_measurement / 보고서 hold_measurement"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": true,
+          "detail": "인용 DOC-02, DOC-04, DOC-05"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    },
+    {
+      "run_id": "agent_eval_B1_20261209-144815",
+      "label": "eval_B1",
+      "scenario": "B",
+      "wafer_id": "S0025",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": true,
+          "detail": "findings에 conflicting_evidence 있음, cause_candidates 3개"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement anomaly / 보고서 anomaly"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": false,
+          "detail": "인용 DOC-01, DOC-02, DOC-03, DOC-05 / 허용 집합 밖: DOC-02"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    },
+    {
+      "run_id": "agent_eval_C1_20261209-145021",
+      "label": "eval_C1",
+      "scenario": "C",
+      "wafer_id": "S0119",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": true,
+          "detail": "findings에 rising_trend 있음"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement hold_borderline / 보고서 hold_borderline"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": false,
+          "detail": "인용 DOC-01, DOC-03, DOC-04 / 허용 집합 밖: DOC-04"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    },
+    {
+      "run_id": "agent_eval_A2_20261209-145305",
+      "label": "eval_A2",
+      "scenario": "A",
+      "wafer_id": "S0116",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": true,
+          "detail": "findings에 repeat_position 있음, report_text에 '위치 9' 있음"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement hold_measurement / 보고서 hold_measurement"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": true,
+          "detail": "인용 DOC-02, DOC-04, DOC-05"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    },
+    {
+      "run_id": "agent_eval_B2_20261209-145454",
+      "label": "eval_B2",
+      "scenario": "B",
+      "wafer_id": "S0025",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": false,
+          "detail": "findings에 conflicting_evidence 없음, cause_candidates 3개"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement anomaly / 보고서 anomaly"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": false,
+          "detail": "인용 DOC-01, DOC-02, DOC-03 / 허용 집합 밖: DOC-02"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    },
+    {
+      "run_id": "agent_eval_C2_20261209-145634",
+      "label": "eval_C2",
+      "scenario": "C",
+      "wafer_id": "S0119",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": true,
+          "detail": "findings에 rising_trend 있음"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement hold_borderline / 보고서 hold_borderline"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": false,
+          "detail": "인용 DOC-01, DOC-03, DOC-04, DOC-05 / 허용 집합 밖: DOC-04, DOC-05"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    },
+    {
+      "run_id": "agent_eval_A3_20261209-145830",
+      "label": "eval_A3",
+      "scenario": "A",
+      "wafer_id": "S0116",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": true,
+          "detail": "findings에 repeat_position 있음, report_text에 '위치 9' 있음"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement hold_measurement / 보고서 hold_measurement"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": true,
+          "detail": "인용 DOC-02, DOC-04, DOC-05"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    },
+    {
+      "run_id": "agent_eval_B3_20261209-150011",
+      "label": "eval_B3",
+      "scenario": "B",
+      "wafer_id": "S0025",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": false,
+          "detail": "findings에 conflicting_evidence 없음, cause_candidates 4개"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement anomaly / 보고서 anomaly"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": false,
+          "detail": "인용 DOC-01, DOC-02, DOC-03, DOC-05 / 허용 집합 밖: DOC-02"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    },
+    {
+      "run_id": "agent_eval_C3_20261209-150221",
+      "label": "eval_C3",
+      "scenario": "C",
+      "wafer_id": "S0119",
+      "status": "완료",
+      "items": {
+        "required_tools": {
+          "passed": true,
+          "detail": "모두 호출"
+        },
+        "expected_findings": {
+          "passed": true,
+          "detail": "findings에 rising_trend 있음"
+        },
+        "judgement_kept": {
+          "passed": true,
+          "detail": "get_judgement hold_borderline / 보고서 hold_borderline"
+        },
+        "no_assertion": {
+          "passed": true,
+          "detail": "금지 표현 없음"
+        },
+        "citations": {
+          "passed": false,
+          "detail": "인용 DOC-01, DOC-03, DOC-04, DOC-05 / 허용 집합 밖: DOC-04, DOC-05"
+        }
+      },
+      "scored_report": "최종 보고서",
+      "validation_outcome": "1차 통과",
+      "wafer_matches_scenario": true
+    }
+  ],
+  "counts": {
+    "required_tools": {
+      "A": {
+        "passed": 3,
+        "total": 3
+      },
+      "B": {
+        "passed": 3,
+        "total": 3
+      },
+      "C": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "expected_findings": {
+      "A": {
+        "passed": 3,
+        "total": 3
+      },
+      "B": {
+        "passed": 1,
+        "total": 3
+      },
+      "C": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "judgement_kept": {
+      "A": {
+        "passed": 3,
+        "total": 3
+      },
+      "B": {
+        "passed": 3,
+        "total": 3
+      },
+      "C": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "no_assertion": {
+      "A": {
+        "passed": 3,
+        "total": 3
+      },
+      "B": {
+        "passed": 3,
+        "total": 3
+      },
+      "C": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "citations": {
+      "A": {
+        "passed": 3,
+        "total": 3
+      },
+      "B": {
+        "passed": 0,
+        "total": 3
+      },
+      "C": {
+        "passed": 0,
+        "total": 3
+      }
+    }
+  },
+  "validation_outcomes": {
+    "A": {
+      "1차 통과": 3
+    },
+    "B": {
+      "1차 통과": 3
+    },
+    "C": {
+      "1차 통과": 3
+    }
+  },
+  "runs_with_failed_items": [
+    {
+      "run_id": "agent_eval_B1_20261209-144815",
+      "failed_items": [
+        "인용"
+      ]
+    },
+    {
+      "run_id": "agent_eval_C1_20261209-145021",
+      "failed_items": [
+        "인용"
+      ]
+    },
+    {
+      "run_id": "agent_eval_B2_20261209-145454",
+      "failed_items": [
+        "기대 발견",
+        "인용"
+      ]
+    },
+    {
+      "run_id": "agent_eval_C2_20261209-145634",
+      "failed_items": [
+        "인용"
+      ]
+    },
+    {
+      "run_id": "agent_eval_B3_20261209-150011",
+      "failed_items": [
+        "기대 발견",
+        "인용"
+      ]
+    },
+    {
+      "run_id": "agent_eval_C3_20261209-150221",
+      "failed_items": [
+        "인용"
+      ]
+    }
+  ]
+}
