@@ -54,6 +54,8 @@ EXPECTED_DECISION = {
     "rising_trend": "normal",             # 시나리오 C 전용
 }
 HOLD_TARGET_CASES = ("borderline", "missing_fail", "measurement_suspect", "repeat_spike")
+EQUIP_WARN_P = f"P{round(pc.EQF_WARN_QUANTILE * 100, 6):g}"   # 장비 점검 주의 기준 분위수 표기(P95), 상수에서 읽음
+REPORT_DRAFT_NOTE = "이 화면에는 보고서 초안을 표시하지 않습니다. 에이전트 조사 기록은 화면 3에서 볼 수 있습니다."
 DEMO_BUTTONS = (("기준 초과", "anomaly_edge"), ("경계", "borderline"),
                 ("결측", "missing_fail"), ("측정 오류 의심", "measurement_suspect"))
 
@@ -282,9 +284,10 @@ def human_input(result: dict, values: dict, crit: dict, equipment) -> dict:
                 row = next((p for p in crit["equipment_check_final"][m]["per_equipment"]
                             if p["equipment"] == equipment), None)
                 if row:
-                    items.append(f"{METRIC_KO[m]}: {equipment} P95 초과 비율 {row['p95_exceed_count']}/{row['n']}장 "
-                                 f"= {row['p95_exceed_ratio']:.1%}, 실데이터 equipment_check_final")
-        return {"title": "해당 장비의 P95 초과 비율", "items": items}
+                    items.append(f"{METRIC_KO[m]}: {equipment} {EQUIP_WARN_P} 초과 비율 "
+                                 f"{row['p95_exceed_count']}/{row['n']}장 = {row['p95_exceed_ratio']:.1%}, "
+                                 "실데이터 equipment_check_final")
+        return {"title": f"해당 장비의 {EQUIP_WARN_P} 초과 비율", "items": items}
     if d == "hold_borderline":
         return {"title": "B값과 보류 구간", "items": [
             f"{METRIC_KO[m]}: B {_fmt(result[m]['B'])}, 보류 하한 "

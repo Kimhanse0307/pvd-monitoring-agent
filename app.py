@@ -251,7 +251,7 @@ def page_detail(wafers, crit, results, check, truth):
                                 **{k: st.column_config.NumberColumn(k, format="%.3f")
                                    for k in ("B", "확정 기준(로그 3σ UCL)", "보류 하한", "보류 상한")}})
 
-    st.markdown("**17점 위치별 z값**")
+    st.markdown(f"**{pc.N_POINTS}점 위치별 z값**")
     zt = al.z_table(values, crit)
     zvals = zt["z"].dropna()
     lo = min(-pc.JUDGE_Z_OUTLIER - 1, float(zvals.min()) - 0.5) if len(zvals) else -pc.JUDGE_Z_OUTLIER - 1
@@ -271,7 +271,7 @@ def page_detail(wafers, crit, results, check, truth):
     st.markdown("**보고서 초안**")
     st.text_area("보고서 초안", value="", height=120, disabled=True, label_visibility="collapsed",
                  key=f"report_{wid}")
-    st.caption("12/11 에이전트 연결 예정")
+    st.caption(al.REPORT_DRAFT_NOTE)
 
     with st.expander("채점용 정답(가상 데이터)"):
         t = truth[truth["wafer_id"] == wid]

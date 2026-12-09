@@ -128,6 +128,65 @@ def test_metric_reason_spacing(inputs):
     assert {"normal", "anomaly", "hold_borderline", "hold_measurement", "hold_missing"} <= seen
 
 
+# ---------------------------------------------------------------------------
+# 화면에 보이는 판정 규칙 숫자 == pvd_core 상수
+# ---------------------------------------------------------------------------
+# (화면 문구에서 숫자를 꺼내는 정규식, 같아야 하는 pvd_core 상수)
+RULE_NUMBERS = [
+    ("결측 보류 점 수", r"기준: (\d+)점 이상이면 보류", pc.JUDGE_MISSING_HOLD),
+    ("측정 오류 의심 |z|(판정 사유)", r"≥ (\d+(?:\.\d+)?)이고", pc.JUDGE_Z_OUTLIER),
+    ("측정 오류 의심 |z|(그래프 설명)", r"점선 = \|z\| (\d+(?:\.\d+)?) ", pc.JUDGE_Z_OUTLIER),
+    ("측정점 수", r"(\d+)점 위치별", pc.N_POINTS),
+    ("장비 점검 분위수", r"\bP(\d+)\b", pc.EQF_WARN_QUANTILE * 100),
+    ("일반 3σ(방식 A)", r"일반 (\d+)σ", pc.ALERT_SIGMA_K),
+    ("일반 3σ 설명(방식 A)", r"평균 \+ (\d+)×표준편차", pc.ALERT_SIGMA_K),
+    ("확정 기준(로그 3σ)", r"로그 (\d+)σ", pc.SIGMA_K),
+]
+
+
+def _screen_texts(at) -> list[str]:
+    out = []
+    for kind in ("markdown", "caption", "info", "warning", "error", "success", "text", "header", "subheader"):
+        out += [str(e.value) for e in getattr(at, kind)]
+    out += [f"{m.label} {m.value}" for m in at.metric]
+    for df in at.dataframe:                                   # 표 머리글·행 이름(예: '확정 기준(로그 3σ UCL)')
+        out += [str(c) for c in df.value.columns] + [str(i) for i in df.value.index]
+    return out
+
+
+def test_rule_numbers_on_screen_match_pvd_core(inputs):
+    """화면 1과 화면 2(결측·측정 오류 의심·기준 초과 데모 웨이퍼)에 보이는 판정 규칙 숫자가 pvd_core 상수와 같다."""
+    _, _, truth = inputs
+    targets = al.demo_targets(truth)
+    texts = _screen_texts(_run_app())
+    for label in ("결측", "측정 오류 의심", "기준 초과"):
+        texts += _screen_texts(_run_app(page="화면 2: 웨이퍼 상세", wafer=targets[label]))
+    for name, pattern, const in RULE_NUMBERS:
+        found = [float(m.group(1)) for t in texts for m in re.finditer(pattern, t)]
+        assert found, f"{name}: 화면에서 찾지 못함 ({pattern})"
+        assert all(v == pytest.approx(const) for v in found), (name, found, const)
+
+
+def test_missing_reason_reads_constant(inputs, monkeypatch):
+    """결측 보류 사유의 기준 숫자는 코드에 직접 쓰지 않고 pvd_core.JUDGE_MISSING_HOLD 를 읽는다."""
+    wafers, crit, truth = inputs
+    wid = al.demo_targets(truth)["결측"]
+    r = _direct_judge(wafers, crit, wid)
+    m = next(m for m in al.METRICS if r[m]["decision"] == "hold_missing")
+    assert al.metric_reason(m, r[m], crit) == f"결측 {r[m]['n_missing']}점(기준: {pc.JUDGE_MISSING_HOLD}점 이상이면 보류)"
+    monkeypatch.setattr(pc, "JUDGE_MISSING_HOLD", 99)
+    assert "기준: 99점 이상이면 보류" in al.metric_reason(m, r[m], crit)
+
+
+def test_no_outdated_plan_wording():
+    """지난 날짜의 '예정' 문구가 앱 화면 문구에 남아 있지 않다. 화면 2의 보고서 초안 자리는 화면 3을 안내한다."""
+    for name in ("app.py", "app_logic.py"):
+        assert "예정" not in (ROOT / name).read_text(encoding="utf-8"), name
+    assert "화면 3" in al.REPORT_DRAFT_NOTE
+    at = _run_app(page="화면 2: 웨이퍼 상세")
+    assert al.REPORT_DRAFT_NOTE in [c.value for c in at.caption]
+
+
 def test_demo_targets_cover_each_case(inputs):
     wafers, crit, truth = inputs
     results, _ = al.judge_all(wafers, crit)
