@@ -5,13 +5,22 @@
 - claude 출력(stream-json)을 runs/agent_<라벨>_<YYYYMMDD-HHMMSS>.jsonl 에 받은 그대로 저장한다.
 - 같은 이름의 _summary.json 에 도구 호출, [SELECT_REASON] 줄, REPORT_JSON, 판정 대조, 소요 시간을 정리한다.
 - 실행마다 새 파일을 만든다(배타적 생성). 이전 실행 기록은 지우거나 덮어쓰지 않는다.
-- runs/ 는 outputs/ 와 별도다. 이 스크립트가 읽는 것은 agent/ 의 시스템 프롬프트·훅 파일과
+- runs/ 는 outputs/ 와 별도다. 이 스크립트가 읽는 것은 agent/ 의 시스템 프롬프트·훅 스크립트와
   웨이퍼 확인용 에이전트 도구(get_judgement)뿐이다.
+
+실행 폴더 격리:
+  - claude 는 프로젝트 밖 폴더(~/.pvd_agent_sandbox, 없으면 만듦)에서 실행한다. 프로젝트의 CLAUDE.md,
+    .claude/ 설정, git 상태가 에이전트 문맥에 들어가지 않게 하기 위해서다.
+  - 그 폴더에 중계 파일 agent_tools.py 를 만든다. 프로젝트의 agent_tools.py 를 runpy 로 그대로 실행하므로
+    에이전트 명령 형식(python agent_tools.py <도구> ...)은 같다. 데이터 경로는 agent_tools.py 가 자기 파일 위치로 찾는다.
+  - 실행 직전에 그 폴더부터 드라이브 루트까지, 그리고 ~/.claude/ 에 CLAUDE.md 가 있는지 검사해
+    summary 의 context_isolation 에 적는다. 하나라도 있으면 실행하지 않는다.
 
 에이전트가 쓸 수 있는 명령은 `python agent_tools.py <도구>`뿐이다.
   - --allowedTools 로 그 명령만 허용, --disallowedTools 로 파일·웹·검색 도구 금지, --tools 로 셸 도구만 노출
   - --permission-mode dontAsk: 허용되지 않은 호출은 묻지 않고 거부
-  - --settings agent/guard_settings.json: PreToolUse 훅(agent/tool_guard.py)이 그 밖의 명령을 실행 전에 차단
+  - --settings <실행 폴더>/guard_settings.json (절대 경로): PreToolUse 훅(프로젝트의 agent/tool_guard.py,
+    절대 경로)이 그 밖의 명령을 실행 전에 차단
 """
 from __future__ import annotations
 
@@ -33,9 +42,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 AGENT_DIR = ROOT / "agent"
 SYSTEM_PROMPT_PATH = AGENT_DIR / "system_prompt.md"
-GUARD_SETTINGS_PATH = AGENT_DIR / "guard_settings.json"
 GUARD_SCRIPT_PATH = AGENT_DIR / "tool_guard.py"
+AGENT_TOOLS_PATH = ROOT / "agent_tools.py"
 RUNS_DIR = ROOT / "runs"
+
+# 실행 폴더(프로젝트 밖)
+SANDBOX_DIR = Path.home() / ".pvd_agent_sandbox"
+HOME_CLAUDE_DIR = Path.home() / ".claude"
+RELAY_NAME = "agent_tools.py"
+SANDBOX_SETTINGS_NAME = "guard_settings.json"
+# 각 폴더에서 찾는 이름. claude 가 문맥으로 불러오는 이름(CLAUDE.md 와 같은 계열)을 함께 본다.
+CLAUDE_MD_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
 
 USER_MESSAGE = "웨이퍼 {wafer}의 판정을 조사하고 보고서를 작성해 주세요."
 ALLOWED_TOOL_RULES = ("Bash(python agent_tools.py *)", "PowerShell(python agent_tools.py *)")
@@ -92,7 +109,7 @@ def find_claude() -> str:
     raise RunError(f"{p} 는 셸 스크립트인데, 그 뒤의 실행 파일({exe})을 찾지 못했다.")
 
 
-def build_command(claude: str, wafer: str) -> list[str]:
+def build_command(claude: str, wafer: str, settings_path: Path) -> list[str]:
     return [
         claude, "-p", USER_MESSAGE.format(wafer=wafer),
         "--output-format", "stream-json", "--verbose",
@@ -102,9 +119,85 @@ def build_command(claude: str, wafer: str) -> list[str]:
         "--permission-mode", PERMISSION_MODE,
         "--max-turns", str(MAX_TURNS),
         "--system-prompt-file", str(SYSTEM_PROMPT_PATH),
-        "--settings", str(GUARD_SETTINGS_PATH),
+        "--settings", str(Path(settings_path).resolve()),
         "--strict-mcp-config",
     ]
+
+
+# ---------------------------------------------------------------------------
+# 실행 폴더 (프로젝트 밖)
+# ---------------------------------------------------------------------------
+def relay_source() -> str:
+    """실행 폴더의 agent_tools.py 중계 파일 내용. 프로젝트의 agent_tools.py 를 __main__ 으로 그대로 실행한다."""
+    return (
+        "# run_agent.py 가 만든 중계 파일. 프로젝트의 agent_tools.py 를 그대로 실행한다.\n"
+        "import runpy, sys\n"
+        f"sys.path.insert(0, {str(ROOT)!r})  # pvd_core, make_sample import 용\n"
+        f"runpy.run_path({str(AGENT_TOOLS_PATH)!r}, run_name=\"__main__\")\n"
+    )
+
+
+def guard_settings() -> dict:
+    """--settings 로 붙일 설정. 실행 폴더가 프로젝트 밖이므로 훅은 절대 경로로 부른다.
+
+    exec 형식(command = 실행 파일, args = 인자 목록)이라 셸을 거치지 않는다. 셸이 python 을 못 찾으면
+    (종료 코드 126/127) claude 는 이를 차단이 아닌 훅 오류로만 다루므로, PATH 와 셸 따옴표 해석에 기대지 않는다.
+    """
+    return {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+        {"type": "command", "command": str(Path(sys.executable).resolve()), "args": [str(GUARD_SCRIPT_PATH)],
+         "timeout": 30}]}]}}
+
+
+def prepare_sandbox(sandbox: Path) -> tuple[Path, Path]:
+    """(중계 파일, 훅 설정 파일). 폴더가 없으면 만들고, 두 파일은 매번 새로 쓴다."""
+    sandbox.mkdir(parents=True, exist_ok=True)
+    relay = sandbox / RELAY_NAME
+    relay.write_text(relay_source(), encoding="utf-8")
+    settings = sandbox / SANDBOX_SETTINGS_NAME
+    settings.write_text(json.dumps(guard_settings(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return relay.resolve(), settings.resolve()
+
+
+def find_claude_md(cwd: Path, home_claude: Path) -> list[str]:
+    """cwd 부터 드라이브 루트까지의 각 폴더와 ~/.claude/ 에서 CLAUDE.md 계열 파일을 찾는다."""
+    found, seen = [], set()
+    cwd = Path(cwd).resolve()
+    candidates = [d / name for d in (cwd, *cwd.parents) for name in CLAUDE_MD_NAMES]
+    candidates.append(Path(home_claude) / "CLAUDE.md")
+    for p in candidates:
+        if p.is_file():
+            rp = p.resolve()
+            key = os.path.normcase(str(rp))
+            if key not in seen:
+                seen.add(key)
+                found.append(str(rp))
+    return found
+
+
+def check_context_isolation(cwd: Path, home_claude: Path) -> dict:
+    return {"cwd": str(Path(cwd).resolve()), "claude_md_found": find_claude_md(cwd, home_claude)}
+
+
+def ensure_isolated(info: dict) -> None:
+    if info["claude_md_found"]:
+        raise RunError("실행 폴더 문맥에 CLAUDE.md 가 있어 실행하지 않는다: " + ", ".join(info["claude_md_found"]))
+
+
+def _child_env() -> dict:
+    return {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+
+
+def check_relay(sandbox: Path, wafer: str) -> None:
+    """에이전트와 같은 조건(실행 폴더, PATH 의 python)으로 중계 파일을 한 번 실행해 본다(유료 실행 낭비 방지)."""
+    py = shutil.which("python")
+    if not py:
+        raise RunError("python 명령을 PATH에서 찾지 못했다(에이전트가 쓰는 명령).")
+    p = subprocess.run([py, RELAY_NAME, "get_judgement", "--wafer", wafer], cwd=str(sandbox),
+                       capture_output=True, timeout=180, env=_child_env())
+    out = parse_json_text(p.stdout.decode("utf-8", errors="replace"))
+    if p.returncode != 0 or not isinstance(out, dict) or "error" in out:
+        detail = out.get("error") if isinstance(out, dict) else p.stderr.decode("utf-8", errors="replace")[-500:]
+        raise RunError(f"중계 파일로 get_judgement 를 실행하지 못했다(웨이퍼 {wafer}): {detail}")
 
 
 # ---------------------------------------------------------------------------
@@ -323,17 +416,17 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run_once(wafer: str, label: str, *, claude: str, runs_dir: Path = RUNS_DIR,
-             timeout: int = DEFAULT_TIMEOUT_SEC, popen=subprocess.Popen, now=None) -> tuple[Path, dict]:
+def run_once(wafer: str, label: str, *, claude: str, cwd: Path, settings_path: Path, context_isolation: dict,
+             runs_dir: Path = RUNS_DIR, timeout: int = DEFAULT_TIMEOUT_SEC, popen=subprocess.Popen,
+             now=None) -> tuple[Path, dict]:
     started = now or datetime.now().astimezone()
     jsonl_path, summary_path, fh = open_run_files(runs_dir, label, started)
-    cmd = build_command(claude, wafer)
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    cmd = build_command(claude, wafer, settings_path)
     lines, err_chunks, timed_out = [], [], [False]
     t0 = time.monotonic()
     with fh:
-        proc = popen(cmd, cwd=str(ROOT), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                     stderr=subprocess.PIPE, env=env)
+        proc = popen(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                     stderr=subprocess.PIPE, env=_child_env())
         err_thread = threading.Thread(target=lambda: err_chunks.append(proc.stderr.read()), daemon=True)
         err_thread.start()
 
@@ -362,6 +455,7 @@ def run_once(wafer: str, label: str, *, claude: str, runs_dir: Path = RUNS_DIR,
         "wafer_id": wafer,
         "duration_sec": round(duration, 3),
         "raw_jsonl": jsonl_path.name,
+        "context_isolation": context_isolation,
         "claude": {"path": claude, "args": cmd[1:], "exit_code": exit_code, "timed_out": timed_out[0],
                    "stderr_tail": stderr[-STDERR_TAIL_CHARS:]},
         "system_prompt_sha256": _sha256(SYSTEM_PROMPT_PATH),
@@ -371,14 +465,6 @@ def run_once(wafer: str, label: str, *, claude: str, runs_dir: Path = RUNS_DIR,
         json.dump(summary, f, ensure_ascii=False, indent=2)
         f.write("\n")
     return summary_path, summary
-
-
-def check_wafer(wafer: str) -> None:
-    """에이전트 도구로 웨이퍼가 있는지 먼저 확인한다(유료 실행 낭비 방지)."""
-    import agent_tools
-    text, code = agent_tools.run(["get_judgement", "--wafer", wafer])
-    if code != 0:
-        raise RunError(f"웨이퍼 {wafer}: {json.loads(text).get('error')}")
 
 
 def main(argv=None) -> int:
@@ -391,12 +477,17 @@ def main(argv=None) -> int:
         for name, v in (("wafer", a.wafer), ("label", a.label)):
             if not ID_RE.fullmatch(v):
                 raise RunError(f"--{name} 는 영문·숫자·_·- 만 쓸 수 있다: {v!r}")
-        for p in (SYSTEM_PROMPT_PATH, GUARD_SETTINGS_PATH, GUARD_SCRIPT_PATH):
+        for p in (SYSTEM_PROMPT_PATH, GUARD_SCRIPT_PATH, AGENT_TOOLS_PATH):
             if not p.is_file():
                 raise RunError(f"파일이 없다: {p}")
-        check_wafer(a.wafer)
         claude = find_claude()
-        summary_path, s = run_once(a.wafer, a.label, claude=claude, timeout=a.timeout)
+        _, settings_path = prepare_sandbox(SANDBOX_DIR)
+        check_relay(SANDBOX_DIR, a.wafer)
+        isolation = check_context_isolation(SANDBOX_DIR, HOME_CLAUDE_DIR)   # 실행 직전 검사
+        print(f"context_isolation: {json.dumps(isolation, ensure_ascii=False)}")
+        ensure_isolated(isolation)
+        summary_path, s = run_once(a.wafer, a.label, claude=claude, cwd=SANDBOX_DIR, settings_path=settings_path,
+                                   context_isolation=isolation, timeout=a.timeout)
     except RunError as e:
         print(f"오류: {e}", file=sys.stderr)
         return 1

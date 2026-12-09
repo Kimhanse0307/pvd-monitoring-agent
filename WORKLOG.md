@@ -414,3 +414,91 @@ python run_agent.py --wafer S0116 --label A
 4. 로컬 설정을 그대로 로드하고 훅으로 막는 방식을 택했다. 로컬 설정의 해커톤 기록 훅은 에이전트 실행에서도 돈다.
 5. 실행마다 비용이 든다. 모델과 effort는 사용자 기본 설정을 따른다. run_agent는 지정하지 않으며, 실제 모델은 summary의 `session.model`에 남는다.
 6. 문장부호는 어절 안에서 지운 뒤 bigram을 만든다. 그래서 '변동(반복성)', '웨이퍼·같은'처럼 문장부호로 붙은 말 사이에 '동반', '퍼같' 같은 bigram이 생긴다. 지시대로 띄어쓰기만 어절 경계로 썼다.
+
+## 2026-12-09 (5) 에이전트 실행 폴더 격리
+
+claude는 실행하지 않았다. `.claude/settings.local.json`, `criteria.json`, `data/`는 바꾸지 않았다. push는 하지 않았다.
+
+시작 전 상태:
+- `git status` 깨끗(마지막 커밋 9913ff8), `pytest -q` 113 passed.
+- `~/.claude/CLAUDE.md` 없음. 멈출 조건에 해당하지 않는다.
+- `~/.claude` 아래에서 이름이 `CLAUDE*.md`인 파일을 대소문자 무시로 찾으니 플러그인의 에이전트 정의 `claude-security.md` 하나만 나왔다. CLAUDE.md는 아니다.
+
+### 1. 실행 폴더
+
+- run_agent는 claude를 `~/.pvd_agent_sandbox`(`C:\Users\hanse\.pvd_agent_sandbox`)에서 실행한다. 폴더가 없으면 만든다.
+- 홈 폴더는 git 저장소가 아니다. 그래서 실행 폴더에는 프로젝트의 CLAUDE.md, `.claude/` 설정, git 상태가 없다.
+- 실행 기록(`runs/`)은 그대로 프로젝트에 남긴다. 기록은 run_agent가 쓰고 에이전트는 쓰지 않는다.
+
+### 2. 중계 파일
+
+실행마다 실행 폴더에 `agent_tools.py`를 새로 쓴다. 내용은 아래와 같다.
+
+```python
+import runpy, sys
+sys.path.insert(0, '<프로젝트 절대 경로>')  # pvd_core, make_sample import 용
+runpy.run_path('<프로젝트 절대 경로>\agent_tools.py', run_name="__main__")
+```
+
+- `runpy.run_path`는 스크립트 파일을 실행할 때 sys.path를 바꾸지 않는다. 그래서 프로젝트 폴더를 넣는 한 줄을 더했다.
+- 에이전트 명령 형식 `python agent_tools.py <도구> ...`는 그대로다. 훅의 허용 규칙도 그대로 맞는다.
+- run_agent는 claude를 띄우기 전에, 에이전트와 같은 조건(실행 폴더, PATH의 python)으로 중계 파일 get_judgement를 한 번 실행해 본다. 실패하면 claude를 부르지 않는다.
+- 이전의 프로세스 안 웨이퍼 확인(`check_wafer`)은 이 검사로 대체했다.
+
+### 3. agent_tools.py의 경로 (변경 없음)
+
+- 이미 `ROOT = Path(__file__).resolve().parent` 기준으로 데이터 경로를 찾고 있었다.
+- `_allowed`는 resolve한 절대 경로를 허용 경로 세 가지와 비교한다.
+- `runpy.run_path`가 `__file__`을 프로젝트의 agent_tools.py 경로로 잡으므로, 실행 폴더와 무관하게 같은 파일을 읽는다.
+- make_sample과 pvd_core는 import할 때 파일을 읽지 않는다.
+- 코드는 고치지 않았고, 허용 파일 세 가지 제한도 그대로다.
+
+### 4. 훅
+
+- `--settings`에 실행 폴더의 `guard_settings.json` 절대 경로를 넘긴다. 이 파일은 run_agent가 실행마다 새로 쓴다.
+- 훅은 exec 형식이다: `"command": <python 실행 파일 절대 경로>`, `"args": [<프로젝트 agent/tool_guard.py 절대 경로>]`.
+- 프로젝트에 있던 `agent/guard_settings.json`은 훅 경로가 상대 경로(`python agent/tool_guard.py`)라 프로젝트 밖에서는 맞지 않는다. 그래서 지웠다.
+- exec 형식으로 바꾼 이유:
+  - 처음에는 셸 명령 문자열 `python "<절대 경로>"`로 만들었다.
+  - 이 문자열을 cmd로 실행하는 테스트가 실패했다(이 작업 환경에서 Bash 도구 → python → cmd 경로로는 cmd가 python을 찾지 못함, 종료 코드 1). PowerShell → cmd에서는 정상이었다.
+  - claude 실행 파일 안에서 다음을 확인했다.
+    - 셸이 프로그램을 못 찾은 경우(종료 코드 126/127)는 'a shell's code for a program it could not run'으로만 다룬다. 차단(종료 코드 2)이 아니므로 그 호출은 통과될 수 있다.
+    - 훅 설정에 `args` 필드가 있다: "Its arguments. Each reaches the program as one argument, and the shell expands nothing in it."
+  - 그래서 셸과 PATH에 기대지 않는 exec 형식으로 바꿨다. 테스트는 같은 실행 파일과 인자로 다른 폴더에서 실행해 허용 0, 차단 2를 확인한다(1회 수정 후 통과).
+
+### 5. context_isolation
+
+- 실행 직전에 검사한다. 순서는 중계 파일 확인 다음, claude 실행 바로 전이다.
+- 검사 위치: 실행 폴더부터 드라이브 루트까지 각 폴더에서 세 이름(`CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`)을 보고, `~/.claude/CLAUDE.md`도 본다.
+- 지시는 CLAUDE.md였다. claude가 같은 방식으로 불러오는 `CLAUDE.local.md`와 `.claude/CLAUDE.md`도 함께 본다.
+- summary에 `{"cwd": ..., "claude_md_found": [...]}`로 적는다. 목록이 비어 있지 않으면 claude를 부르지 않고, 기록 파일도 만들지 않고, 오류(종료 코드 1)로 끝난다.
+- 실제 실행 폴더 검사 결과: `{"cwd": "C:\Users\hanse\.pvd_agent_sandbox", "claude_md_found": []}`.
+
+### 6. 테스트
+
+`tests/test_run_agent.py`는 41개에서 56개가 됐다.
+
+- 중계 파일로 실행한 결과가 프로젝트에서 직접 실행한 결과와 바이트 단위로 같고 종료 코드도 같다. 4개: get_judgement S0116, get_position_pattern S0116, 한글 검색어, 없는 웨이퍼 오류.
+- 중계 파일로 실행할 때 프로젝트 데이터는 허용 파일 세 가지만 연다(감사 훅으로 open 기록). 3개.
+- 실행 폴더 준비: 폴더 생성, 중계 파일 내용, 훅 설정. 1개.
+- 훅 설정이 절대 경로 exec 형식이고, 다른 폴더에서 실행해도 허용 0, 차단 2가 나온다. 2개.
+- CLAUDE.md 검사. 7개:
+  - 깨끗한 폴더 1개.
+  - 실행 폴더의 세 이름, 상위 폴더, `~/.claude` 자리에서 찾아내는 경우 5개.
+  - 실행 폴더에 CLAUDE.md를 임시로 만들면 main이 claude 실행 전에 멈추고 기록 파일도 만들지 않는 경우 1개.
+- 테스트 폴더 자리:
+  - 실행 폴더 자리는 pytest 임시 폴더를 쓴다. 실제 `~/.pvd_agent_sandbox`에는 테스트가 파일을 만들지 않는다.
+  - 검사 함수와 main은 폴더 상수만 바꿔 같은 코드로 돈다.
+- 바꾼 테스트: 명령 옵션(`--settings` 절대 경로), 가짜 프로세스 실행(cwd가 실행 폴더, summary의 context_isolation).
+
+`python -m pytest -q`: **128 passed** (기존 113 + 15).
+
+### 사람이 확인할 것
+
+1. 실행 폴더가 프로젝트 밖이므로 프로젝트의 `.claude/settings.local.json`이 에이전트 실행에 로드되지 않는다.
+   - 해커톤 기록 훅(UserPromptSubmit, PostToolUse)이 에이전트 실행에서는 돌지 않는다.
+   - 대신 `Bash(python *)` 허용 규칙도 적용되지 않는다.
+   - 기록 훅이 에이전트 실행에도 필요하면 따로 정해야 한다.
+2. 사용자 설정(`~/.claude/settings.json`: 테마, 모델별 effort)은 그대로 로드된다. 여기에는 CLAUDE.md나 권한 규칙이 없다.
+3. 실행 폴더에 대응하는 자동 메모리 폴더(`~/.claude/projects/` 아래)는 지금 없다. 에이전트는 쓰기 도구가 없어 만들지 못한다. 검사 대상에는 넣지 않았다.
+4. 실제 claude 동작(exec 형식 훅이 도는지, `session.tools`, `permission_denials`)은 첫 실행 summary에서 확인해야 한다.

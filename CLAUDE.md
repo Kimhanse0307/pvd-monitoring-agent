@@ -44,7 +44,11 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - 앱은 `app.py`(화면)와 `app_logic.py`(표·성적표 구성, Streamlit 비의존)로 나뉜다. 판정은 `pvd_core.judge_with_rule_check`만 호출하고, '사람 검토 대상'은 `needs_human_review`로 정한다(`triage`, `alert_comparison`도 같은 함수). `criteria.json`의 `rule_fingerprint`는 `profile_data.py`가 기록한다.
 - `agent_tools.py`는 에이전트 도구 5개(get_judgement, get_neighbor_trend, get_equipment_profile, get_position_pattern, search_process_docs)의 CLI다. 읽는 파일은 모듈 상단 상수의 세 가지(가상 샘플 웨이퍼 CSV, `criteria.json`, `docs/DOC-0*.md`)뿐이고 `_allowed`로 막는다. 판정은 `judge_with_rule_check` 결과만 쓴다. 소스에 정답 파일 이름을 쓰지 않으며, `tests/test_agent_tools.py`가 실행 중 차단으로 이를 검증한다.
 - `docs/DOC-0*.md`는 근거 문서다. 본문에 숫자를 넣지 않는다(테스트로 검사).
-- `run_agent.py`는 claude CLI로 에이전트를 실행한다(시스템 프롬프트 `agent/system_prompt.md`, 최대 15턴, dontAsk). 허용 명령은 `python agent_tools.py <도구>`뿐이고, `--settings agent/guard_settings.json`으로 붙는 `agent/tool_guard.py` 훅이 나머지를 실행 전에 막는다(로컬 설정의 넓은 허용 규칙보다 먼저 작동). 실행마다 `runs/`에 새 jsonl·summary를 만들고 기존 기록은 덮어쓰지 않는다. 요약 파서는 순수 함수이고 `tests/test_run_agent.py`가 가짜 stream-json으로 검증한다. 시스템 프롬프트에는 시나리오·정답·기대 결과를 넣지 않는다.
+- `run_agent.py`는 claude CLI로 에이전트를 실행한다(시스템 프롬프트 `agent/system_prompt.md`, 최대 15턴, dontAsk).
+  - 실행 폴더는 프로젝트 밖 `~/.pvd_agent_sandbox`다. 그 폴더의 중계 파일 `agent_tools.py`가 프로젝트의 `agent_tools.py`를 runpy로 실행한다. agent_tools는 데이터 경로를 자기 파일 위치로 찾는다.
+  - 실행 직전에 그 폴더부터 드라이브 루트까지와 `~/.claude/`에서 CLAUDE.md(CLAUDE.local.md, .claude/CLAUDE.md 포함)를 찾는다. 하나라도 있으면 실행하지 않는다(summary의 `context_isolation`).
+  - 허용 명령은 `python agent_tools.py <도구>`뿐이다. `agent/tool_guard.py` 훅이 나머지를 실행 전에 막는다. 훅 설정은 run_agent가 실행 폴더에 exec 형식(python 실행 파일과 훅 스크립트의 절대 경로)으로 만들어 `--settings`로 붙인다.
+  - 실행마다 `runs/`에 새 jsonl·summary를 만들고 기존 기록은 덮어쓰지 않는다. 요약 파서는 순수 함수이고 `tests/test_run_agent.py`가 가짜 stream-json으로 검증한다. 시스템 프롬프트에는 시나리오·정답·기대 결과를 넣지 않는다.
 
 ## 지킬 규칙
 

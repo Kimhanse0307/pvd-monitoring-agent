@@ -181,8 +181,9 @@ def _values_after(cmd, opt):
     return out
 
 
-def test_build_command_options():
-    cmd = ra.build_command("CLAUDE", "S0001")
+def test_build_command_options(tmp_path):
+    settings = tmp_path / "guard_settings.json"
+    cmd = ra.build_command("CLAUDE", "S0001", settings)
     assert cmd[0] == "CLAUDE"
     assert cmd[1:3] == ["-p", "웨이퍼 S0001의 판정을 조사하고 보고서를 작성해 주세요."]
     assert _values_after(cmd, "--output-format") == ["stream-json"]
@@ -195,7 +196,8 @@ def test_build_command_options():
     assert _values_after(cmd, "--permission-mode") == ["dontAsk"]
     assert _values_after(cmd, "--max-turns") == ["15"]
     assert Path(_values_after(cmd, "--system-prompt-file")[0]) == SYSTEM_PROMPT
-    assert Path(_values_after(cmd, "--settings")[0]) == ROOT / "agent" / "guard_settings.json"
+    settings_arg = Path(_values_after(cmd, "--settings")[0])
+    assert settings_arg.is_absolute() and settings_arg == settings.resolve()
 
 
 # --- 기록 파일: 새 파일만 만든다 -------------------------------------------
@@ -234,8 +236,13 @@ def test_run_once_with_fake_process(tmp_path):
     FakePopen.payload = "".join(lines).encode("utf-8")
     FakePopen.calls = []
     when = datetime(2026, 12, 9, 11, 22, 33).astimezone()
-    p1, s1 = ra.run_once(WAFER, "A", claude="FAKE", runs_dir=tmp_path, popen=FakePopen, now=when)
-    p2, s2 = ra.run_once(WAFER, "A", claude="FAKE", runs_dir=tmp_path, popen=FakePopen, now=when)
+    sandbox = tmp_path / "sandbox"
+    _, settings = ra.prepare_sandbox(sandbox)
+    iso = {"cwd": str(sandbox.resolve()), "claude_md_found": []}
+    kw = dict(claude="FAKE", cwd=sandbox, settings_path=settings, context_isolation=iso, runs_dir=tmp_path,
+              popen=FakePopen, now=when)
+    p1, s1 = ra.run_once(WAFER, "A", **kw)
+    p2, s2 = ra.run_once(WAFER, "A", **kw)
 
     assert p1.name == "agent_A_20261209-112233_summary.json"
     assert p2.name == "agent_A_20261209-112233-2_summary.json"
@@ -250,8 +257,11 @@ def test_run_once_with_fake_process(tmp_path):
     assert isinstance(saved["duration_sec"], float)
     assert [c["tool"] for c in saved["tool_calls"]][:3] == ["get_judgement", "get_neighbor_trend",
                                                            "search_process_docs"]
-    cmd, kw = FakePopen.calls[0]
-    assert cmd[0] == "FAKE" and Path(kw["cwd"]) == ROOT and kw["stdin"] == subprocess.DEVNULL
+    assert saved["context_isolation"] == iso
+    cmd, popen_kw = FakePopen.calls[0]
+    assert cmd[0] == "FAKE" and popen_kw["stdin"] == subprocess.DEVNULL
+    assert Path(popen_kw["cwd"]) == sandbox and Path(popen_kw["cwd"]) != ROOT      # 프로젝트 밖에서 실행
+    assert Path(cmd[cmd.index("--settings") + 1]) == settings
 
 
 def test_main_rejects_bad_ids(capsys):
@@ -311,12 +321,141 @@ def test_guard_hook_exit_codes():
     assert _hook(b"not json").returncode == 2                        # 해석 실패도 차단
 
 
-def test_guard_settings_file():
-    s = json.loads((ROOT / "agent" / "guard_settings.json").read_text(encoding="utf-8"))
+def test_guard_settings_use_absolute_path():
+    s = ra.guard_settings()
     hooks = s["hooks"]["PreToolUse"]
     assert hooks[0]["matcher"] == "*"
-    assert hooks[0]["hooks"][0]["command"] == "python agent/tool_guard.py"
+    hook = hooks[0]["hooks"][0]
+    # exec 형식: 실행 파일과 인자를 절대 경로로 (셸·PATH 에 기대지 않음)
+    assert Path(hook["command"]) == Path(sys.executable).resolve() and Path(hook["command"]).is_absolute()
+    assert hook["args"] == [str(GUARD_SCRIPT)] and GUARD_SCRIPT.is_absolute() and GUARD_SCRIPT.is_file()
     assert set(s) == {"hooks"}                                       # 권한 규칙은 넣지 않음
+
+
+def test_guard_hook_runs_from_other_folder(tmp_path):
+    """설정에 적힌 훅(실행 파일 + 인자)을 프로젝트 밖 폴더에서 실행해도 허용 0 / 차단 2 가 나온다."""
+    hook = ra.guard_settings()["hooks"]["PreToolUse"][0]["hooks"][0]
+    ok = {"tool_name": "Bash", "tool_input": {"command": "python agent_tools.py get_judgement --wafer S0001"}}
+    bad = {"tool_name": "Bash", "tool_input": {"command": "cat x"}}
+    run = lambda d: subprocess.run([hook["command"], *hook["args"]], input=json.dumps(d).encode("utf-8"),  # noqa: E731
+                                   cwd=tmp_path, capture_output=True, timeout=60)
+    assert run(ok).returncode == 0
+    assert run(bad).returncode == 2
+
+
+# --- 실행 폴더: 중계 파일 -------------------------------------------------
+def test_prepare_sandbox_writes_relay_and_settings(tmp_path):
+    sandbox = tmp_path / "new" / "sandbox"                            # 없으면 만든다
+    relay, settings = ra.prepare_sandbox(sandbox)
+    assert relay == (sandbox / "agent_tools.py").resolve() and relay.is_file()
+    assert json.loads(settings.read_text(encoding="utf-8")) == ra.guard_settings()
+    src = relay.read_text(encoding="utf-8")
+    assert f"runpy.run_path({str(ROOT / 'agent_tools.py')!r}, run_name=\"__main__\")" in src
+    assert "truth" not in src.lower()
+
+
+def _run(argv, cwd):
+    p = subprocess.run([sys.executable, *argv], cwd=cwd, capture_output=True, timeout=180)
+    return p.returncode, p.stdout
+
+
+@pytest.mark.parametrize("argv", [
+    ["get_judgement", "--wafer", "S0116"],
+    ["get_position_pattern", "--wafer", "S0116"],
+    ["search_process_docs", "--query", "가장자리 반복 측정", "--k", "3"],
+    ["get_judgement", "--wafer", "NO_SUCH_WAFER"],                    # 오류 출력·종료 코드도 같아야 함
+])
+def test_relay_matches_direct_run(tmp_path, argv):
+    sandbox = tmp_path / "sandbox"
+    ra.prepare_sandbox(sandbox)
+    via_relay = _run(["agent_tools.py", *argv], cwd=sandbox)
+    direct = _run([str(ROOT / "agent_tools.py"), *argv], cwd=ROOT)
+    assert via_relay == direct
+    assert json.loads(via_relay[1].decode("utf-8"))                  # JSON 한 개
+
+
+AUDIT_RUNNER = r"""
+import atexit, json, os, runpy, sys
+opened = []
+def _hook(event, args):
+    if event == "open" and args and isinstance(args[0], (str, bytes, os.PathLike)):
+        opened.append(os.fsdecode(args[0]))
+sys.addaudithook(_hook)
+atexit.register(lambda: sys.stderr.write("\nOPENED=" + json.dumps(opened) + "\n"))
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+@pytest.mark.parametrize("argv", [
+    ["get_judgement", "--wafer", "S0116"],
+    ["get_neighbor_trend", "--wafer", "S0116", "--n", "20"],
+    ["search_process_docs", "--query", "재측정"],
+])
+def test_relay_reads_only_allowed_files(tmp_path, argv):
+    """중계 파일로 실행해도 프로젝트 데이터는 허용 파일 세 가지만 연다."""
+    sandbox = tmp_path / "sandbox"
+    ra.prepare_sandbox(sandbox)
+    runner = tmp_path / "audit_runner.py"
+    runner.write_text(AUDIT_RUNNER, encoding="utf-8")
+    p = subprocess.run([sys.executable, str(runner), "agent_tools.py", *argv], cwd=sandbox, capture_output=True,
+                       timeout=180)
+    assert p.returncode == 0, p.stderr.decode("utf-8", "replace")
+    opened = json.loads(p.stderr.decode("utf-8").rsplit("OPENED=", 1)[1])
+    data_dirs = [(ROOT / d).resolve() for d in ("samples", "outputs", "docs", "data")]
+    data_files = {Path(f).resolve() for f in opened
+                  if any(Path(f).resolve().is_relative_to(d) for d in data_dirs)}
+    allowed = {(ROOT / "samples" / "sample_wafers_SYNTHETIC.csv").resolve(),
+               (ROOT / "outputs" / "criteria.json").resolve(),
+               *((ROOT / "docs").resolve().glob("DOC-0*.md"))}
+    assert data_files and data_files <= allowed, data_files - allowed
+
+
+# --- 실행 폴더: CLAUDE.md 검사 --------------------------------------------
+def test_isolation_check_clean_folder(tmp_path):
+    sandbox, home_claude = tmp_path / "sandbox", tmp_path / "home_claude"
+    sandbox.mkdir()
+    home_claude.mkdir()
+    info = ra.check_context_isolation(sandbox, home_claude)
+    assert set(info) == {"cwd", "claude_md_found"} and info["cwd"] == str(sandbox.resolve())
+    assert not [f for f in info["claude_md_found"] if Path(f).is_relative_to(tmp_path.resolve())]
+
+
+@pytest.mark.parametrize("rel", ["sandbox/CLAUDE.md", "sandbox/CLAUDE.local.md", "sandbox/.claude/CLAUDE.md",
+                                 "CLAUDE.md", "home_claude/CLAUDE.md"])
+def test_isolation_check_finds_claude_md(tmp_path, rel):
+    sandbox, home_claude = tmp_path / "sandbox", tmp_path / "home_claude"
+    sandbox.mkdir()
+    home_claude.mkdir()
+    target = tmp_path / rel                                          # 실행 폴더, 상위 폴더, ~/.claude 자리
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("x", encoding="utf-8")
+    info = ra.check_context_isolation(sandbox, home_claude)
+    assert str(target.resolve()) in info["claude_md_found"]
+    with pytest.raises(ra.RunError):
+        ra.ensure_isolated(info)
+
+
+def test_main_stops_before_claude_when_claude_md_in_sandbox(tmp_path, monkeypatch, capsys):
+    """샌드박스에 CLAUDE.md 를 임시로 만들면 claude 를 부르기 전에 멈춘다(claude 는 실행하지 않음)."""
+    sandbox, home_claude, runs = tmp_path / "sandbox", tmp_path / "home_claude", tmp_path / "runs"
+    sandbox.mkdir()
+    (sandbox / "CLAUDE.md").write_text("임시", encoding="utf-8")
+    monkeypatch.setattr(ra, "SANDBOX_DIR", sandbox)
+    monkeypatch.setattr(ra, "HOME_CLAUDE_DIR", home_claude)
+    monkeypatch.setattr(ra, "RUNS_DIR", runs)
+    monkeypatch.setattr(ra, "find_claude", lambda: "FAKE")
+    monkeypatch.setattr(ra, "check_relay", lambda sandbox, wafer: None)
+
+    def _no_run(*a, **k):
+        raise AssertionError("claude 를 실행하면 안 됨")
+
+    monkeypatch.setattr(ra, "run_once", _no_run)
+    monkeypatch.setattr(ra.subprocess, "Popen", _no_run)
+    assert ra.main(["--wafer", "S0116", "--label", "T"]) == 1
+    err = capsys.readouterr().err
+    assert "CLAUDE.md" in err and str((sandbox / "CLAUDE.md").resolve()) in err
+    assert not runs.exists()                                         # 기록 파일도 만들지 않음
 
 
 # --- 시스템 프롬프트 / 소스 ------------------------------------------------
@@ -341,6 +480,6 @@ def test_system_prompt_has_no_scenario_or_answer_content():
     assert not re.search(r"equipment_\d", text)                      # 장비 ID 없음
 
 
-@pytest.mark.parametrize("path", [ROOT / "run_agent.py", GUARD_SCRIPT, ROOT / "agent" / "guard_settings.json"])
+@pytest.mark.parametrize("path", [ROOT / "run_agent.py", GUARD_SCRIPT])
 def test_sources_do_not_name_answer_file(path):
     assert "truth" not in path.read_text(encoding="utf-8").lower()
