@@ -691,3 +691,66 @@ claude는 실행하지 않았다. `.claude/settings.local.json`, `criteria.json`
    - `rule_fingerprint`(16진 문자열 '5367eb1e5370') 안의 숫자도 대조 대상이 된다.
    - 이것들을 대조 대상에서 뺄지는 명세 결정이 필요하다.
 3. H1~H4는 명세상 report_text에서만 가리고 도구 문자열에서는 가리지 않는다(예: 'H4 측정 오류…'의 4가 도구 숫자로 잡힘). 명세 목록을 그대로 따랐다.
+
+## 2026-12-09 (8) 검증기 대조 범위 강화, 목록 번호 금지
+
+claude는 실행하지 않았다. `.claude/settings.local.json`, `criteria.json`, `data/`, 판정 로직, 실행 기록 원본(`runs/agent_*`)은 바꾸지 않았다. push는 하지 않았다.
+
+시작 전 상태: `git status` 깨끗함(54ec30c), `pytest -q` 227 passed.
+
+### 작업 1. validate_report.py (대조 대상을 줄이는 방향만)
+
+- 도구 결과에서 숫자를 모을 때 뺀 필드(`ECHO_FIELDS_*`):
+  - 모든 도구의 최상위 `reason`(`--reason`). 중첩된 `metrics.*.reason`은 도구가 만든 사유 문장이라 남겼다. 기존 테스트 `test_used_value_in_string_is_found`가 이 문장 속 숫자에 기댄다.
+  - search_process_docs의 최상위 `query`, `k`, `query_bigrams`. `query_bigrams`, `matched_bigrams`는 어느 깊이에 있든 뺀다.
+  - 인자를 되돌려 주는 최상위 필드: get_neighbor_trend의 `wafer_id`·`n_requested`, get_judgement·get_position_pattern의 `wafer_id`, get_equipment_profile의 `equipment`. `wafer_id`·`equipment`는 원래 식별자로 가려지고 있어 결과는 같다.
+  - `k`도 `--k`를 되돌린 값이라 뺐다. `n`과 달리 `k`에는 허용 규칙이 없다.
+  - get_judgement의 `equipment`는 인자가 아니라 도구가 찾은 값이라 빼지 않았다(식별자로 가려지는 것은 같다).
+- 도구 문자열에서 가리는 것 추가:
+  - H1~H4.
+  - 16진수 해시: 8자 이상이고 a~f 글자와 숫자를 함께 가진 토큰(예: rule_fingerprint '5367eb1e5370'). 숫자만으로 된 문자열은 해시로 보지 않는다.
+- 허용 규칙은 넓히지 않았다. 목록 번호 예외는 만들지 않았다.
+
+### 작업 2. agent/system_prompt.md
+
+'# 지킬 것' 맨 끝에 "- report_text에 '1)', '2.' 같은 숫자 목록 번호를 쓰지 않는다. 항목은 ■ 또는 (a), (b)로 나눈다."를 추가했다. 다른 줄은 바꾸지 않았다.
+
+### 작업 3. scripts/make_blocked_case.py
+
+- `latest_passing_summary`: 최근 기록부터 validate_report를 돌려 원본이 통과한 첫 기록을 고른다. 없으면 오류로 멈추고 파일을 만들지 않는다. `make_case`도 원본이 통과하지 않으면 멈춘다.
+- 결과 파일에 `base_run`(실행 ID = 요약 파일 이름에서 `_summary.json`을 뗀 것)과 `changes`를 넣었다. `changes` 항목: `written_value`(보고서에 쓴 값), `original_text_value`(원본 보고서에 썼던 값), `original_value`(도구가 돌려준 원래 값), `tool`, `call_order`, `field_path`, `field_in_string`.
+- 필드 경로는 검증기와 같은 필드를 빼고 찾는다.
+- 기존 `injected_change`와 `latest_summary`는 기존 테스트 때문에 그대로 두었다. main은 이제 `latest_passing_summary`만 쓴다.
+- 결과: 새 검증기로 통과한 A 기록은 113355 하나뿐이라 이것을 바탕으로 썼다.
+  - base_run: `agent_A_20261209-113355`(S0116).
+  - 바꾼 값: report_text의 '0.3976' → '0.4776'. 원래 값 0.397552873845818, 호출 1번 get_judgement의 `metrics.thickness.B`.
+  - 차단됨. mismatches 1건: report_number '0.4776'(가장 가까운 값 0.4544366517163489, get_neighbor_trend).
+  - 이전 사례(114509 바탕)는 원본에 있던 목록 번호 '1'까지 2건이었다. 이번에는 바꾼 값 하나만 잡힌다.
+
+### 작업 4. runs/validator_dev_runs_A.json
+
+`scripts/validate_dev_runs.py`로 만들었다. note에 개발 실행 기록이며 목록 번호 금지 문장 전 프롬프트로 실행했다고 적었다.
+
+| 실행 ID | 통과 | mismatches |
+|---|---|---|
+| agent_A_20261209-112336 | 아니오 | report_number '1'(목록 번호, 가장 가까운 값 1.2362858123796336, get_position_pattern) |
+| agent_A_20261209-113355 | 예 | 없음 |
+| agent_A_20261209-114509 | 아니오 | report_number '1'(목록 번호, 같은 값) |
+
+이전 검증기와 결과가 같다. 세 보고서의 used_values가 이번에 뺀 필드에 기대지 않았다는 뜻이다.
+
+### 작업 5. 테스트 (19개 추가)
+
+- 요청한 항목: `--reason`에만 있는 숫자 차단(used_values, report_text), 검색어에만 있는 숫자 차단(query, query_bigrams, matched_bigrams, k), 도구 결과 'H4' 속 4 제외(H1~H3도), rule_fingerprint 속 숫자(5367, 1, 5370) 제외.
+- 추가한 항목: 중첩 사유 문장은 여전히 대조 대상, n_requested 제외(본문 n은 여전히 허용), 숫자만 있는 문자열은 해시로 가리지 않음, 깨끗한 보고서 통과, base_run·changes 기록, 원본 불통과 시 멈춤, 필드 경로 찾기에서 에이전트 값 제외, 통과 기록 선택과 없을 때 멈춤, 개발 실행 검증 스크립트, 프롬프트 목록 번호 문장.
+- 실패 없음. 기존 테스트 기대값은 바꾸지 않았다.
+
+`python -m pytest -q`: **246 passed** (227 + 19).
+
+### 사람이 확인할 것
+
+1. 결과 파일을 다시 만들 수 있게 `scripts/validate_dev_runs.py`를 새로 만들었다. 지시에 파일 이름은 없었다.
+2. `k`도 대조에서 뺐다(인자를 되돌린 값으로 봄).
+3. 16진수 해시 판별 기준(8자 이상, 글자와 숫자 혼합)이 맞는지 확인해야 한다.
+4. 세 실행은 목록 번호 금지 문장을 넣기 전 프롬프트로 돌렸다. 새 프롬프트에서 '1)' 불일치가 사라지는지는 claude를 실행하지 않아 확인하지 않았다.
+5. 차단 사례 파일에 새 `changes`와 기존 `injected_change`가 함께 있어 내용이 일부 겹친다.

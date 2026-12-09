@@ -583,6 +583,12 @@ def test_system_prompt_has_required_parts():
         assert s in text, s
 
 
+def test_system_prompt_forbids_list_numbers():
+    text = SYSTEM_PROMPT.read_text(encoding="utf-8")
+    rules = text[text.index("# 지킬 것"):text.index("# findings")]
+    assert "- report_text에 '1)', '2.' 같은 숫자 목록 번호를 쓰지 않는다. 항목은 ■ 또는 (a), (b)로 나눈다." in rules
+
+
 def test_system_prompt_has_no_scenario_or_answer_content():
     text = SYSTEM_PROMPT.read_text(encoding="utf-8")
     for word in ("truth", "정답", "시나리오", "기대 결과", "scenario", "expected", "SYNTHETIC.csv"):

@@ -6,7 +6,11 @@ report 는 REPORT_JSON(dict), tool_calls 는 run_agent 요약의 tool_calls(각 
 규칙은 고정된 명세다(넓히거나 좁히지 않는다).
   1) judgement 가 get_judgement 결과의 판정 값(wafer_decision)과 같은지.
   2) used_values 의 각 {value, tool} 이 같은 도구의 실제 결과 JSON 안 숫자와 일치하는지.
-     대조 대상: 중첩 포함 모든 숫자 값 + 문자열 값 안에 적힌 숫자(웨이퍼 ID, equipment_번호, DOC-0x, 날짜는 먼저 가림).
+     대조 대상: 중첩 포함 모든 숫자 값 + 문자열 값 안에 적힌 숫자(웨이퍼 ID, equipment_번호, DOC-0x, 날짜,
+     H1~H4, 16진수 해시(rule_fingerprint 등)는 먼저 가림).
+     에이전트가 넘긴 값이 다시 실린 필드는 대조 대상에서 뺀다: 최상위 reason(--reason), query·k·query_bigrams,
+     matched_bigrams(어느 깊이든), 인자를 되돌려 주는 wafer_id·equipment·n_requested.
+     (n 은 아래 '도구에 넘긴 n' 허용 규칙으로만 따로 처리한다.)
   3) report_text 의 숫자:
      - 식별자를 먼저 가림: H1~H4, [DOC-0x]·DOC-0x, equipment_숫자, 웨이퍼 ID(S숫자, V숫자), 날짜(YYYY-MM-DD 등).
      - '위치 N'(N 은 1~17)은 위치 번호로 허용. '위치' 없이 나온 1~17 은 위치 번호로 보지 않는다.
@@ -32,10 +36,24 @@ _DOC = re.compile(r"\[?DOC-0\d(?!\d)\]?")
 _EQUIPMENT = re.compile(r"equipment_\d+")
 _WAFER = re.compile(r"(?<![A-Za-z0-9_])[SV]\d+")
 _CHECKPOINT = re.compile(r"(?<![A-Za-z0-9_])H[1-4](?![0-9])")
+# 16진수 해시(예: rule_fingerprint '5367eb1e5370'): 8자 이상, a-f 글자와 숫자를 함께 가진 토큰
+_HEX = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-fA-F]*[a-fA-F])(?=[0-9a-fA-F]*[0-9])[0-9a-fA-F]{8,}(?![0-9A-Za-z])")
 
-# 규칙 2(도구 결과의 문자열)와 규칙 3(report_text)이 가리는 식별자는 명세에 적힌 목록대로 다르다
-TOOL_STRING_IDS = (_DATE, _WAFER, _EQUIPMENT, _DOC)
+# 규칙 2(도구 결과의 문자열)와 규칙 3(report_text)이 가리는 식별자. 도구 결과 쪽은 H1~H4 와 16진수 해시도 가린다
+# (대조 대상을 줄이는 방향). report_text 쪽은 명세 목록 그대로다.
+TOOL_STRING_IDS = (_DATE, _HEX, _CHECKPOINT, _WAFER, _EQUIPMENT, _DOC)
 REPORT_TEXT_IDS = (_DATE, _CHECKPOINT, _DOC, _EQUIPMENT, _WAFER)
+
+# 에이전트가 넘긴 값이 도구 결과에 다시 실린 필드. 대조 대상에서 뺀다(도구가 계산한 값이 아니므로).
+ECHO_FIELDS_COMMON = ("reason",)                       # 최상위 reason = --reason (중첩된 사유 문장은 도구 값이라 남김)
+ECHO_FIELDS_BY_TOOL = {                                # 인자를 그대로 되돌려 주는 최상위 필드
+    "get_judgement": ("wafer_id",),
+    "get_neighbor_trend": ("wafer_id", "n_requested"),  # n 은 '도구에 넘긴 n' 허용 규칙으로 따로 처리
+    "get_equipment_profile": ("equipment",),
+    "get_position_pattern": ("wafer_id",),
+    "search_process_docs": ("query", "k", "query_bigrams"),
+}
+ECHO_FIELDS_ANY_DEPTH = ("query_bigrams", "matched_bigrams")   # 검색어에서 만든 값
 
 _NUMBER = re.compile(r"(?<![0-9.])(?P<sign>-?)(?P<num>\d+(?:\.\d+)?)(?P<pct>%?)")
 _POSITION = re.compile(r"위치\s*(?P<n>\d+)(?![0-9.])")
@@ -75,12 +93,27 @@ def _dec(v) -> Decimal:
     return Decimal(repr(float(v))) if isinstance(v, float) else Decimal(int(v))
 
 
+def strip_echo_fields(result, tool: str | None):
+    """도구 결과에서 에이전트가 넘긴 값이 다시 실린 최상위 필드를 뺀 사본(어느 깊이든 빼는 필드는 tool_numbers 가 처리)."""
+    if not isinstance(result, dict):
+        return result
+    skip = set(ECHO_FIELDS_COMMON) | set(ECHO_FIELDS_BY_TOOL.get(tool, ()))
+    return {k: v for k, v in result.items() if k not in skip}
+
+
+def tool_result_numbers(result, tool: str | None) -> list[Decimal]:
+    """도구 결과 하나의 대조 대상 숫자. 에이전트가 넘긴 값이 다시 실린 필드를 빼고 모은다."""
+    return tool_numbers(strip_echo_fields(result, tool))
+
+
 def tool_numbers(obj) -> list[Decimal]:
-    """도구 결과 JSON 의 모든 숫자: 중첩 숫자 값 + 문자열 값 안의 숫자(식별자는 가림). 딕셔너리 키는 값이 아니라 뺀다."""
+    """JSON 의 모든 숫자: 중첩 숫자 값 + 문자열 값 안의 숫자(식별자는 가림). 딕셔너리 키는 값이 아니라 빼고,
+    검색어에서 만든 필드(ECHO_FIELDS_ANY_DEPTH)는 어느 깊이에 있든 뺀다."""
     out = []
     if isinstance(obj, dict):
-        for v in obj.values():
-            out.extend(tool_numbers(v))
+        for k, v in obj.items():
+            if k not in ECHO_FIELDS_ANY_DEPTH:
+                out.extend(tool_numbers(v))
     elif isinstance(obj, list):
         for v in obj:
             out.extend(tool_numbers(v))
@@ -173,7 +206,7 @@ def validate_report(report: dict, tool_calls: list) -> dict:
     for c in tool_calls:
         if c.get("tool") and c.get("result") is not None:
             called.add(c["tool"])
-            by_tool.setdefault(c["tool"], []).extend(tool_numbers(c["result"]))
+            by_tool.setdefault(c["tool"], []).extend(tool_result_numbers(c["result"], c["tool"]))
     used = report.get("used_values")
     used = used if isinstance(used, list) else []
     used_numbers = []                                  # (value, tool) — report_text 대조용
@@ -220,5 +253,6 @@ def _num_out(d):
     return int(d) if d == d.to_integral_value() and "." not in str(d) else float(d)
 
 
-__all__ = ["FALLBACK_MESSAGE", "validate_report", "report_number_tokens", "tool_numbers", "matches_written",
-           "mask", "REPORT_TEXT_IDS", "TOOL_STRING_IDS"]
+__all__ = ["FALLBACK_MESSAGE", "validate_report", "report_number_tokens", "tool_numbers", "tool_result_numbers",
+           "strip_echo_fields", "matches_written", "mask", "REPORT_TEXT_IDS", "TOOL_STRING_IDS",
+           "ECHO_FIELDS_ANY_DEPTH"]

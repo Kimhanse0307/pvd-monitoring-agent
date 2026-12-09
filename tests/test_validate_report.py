@@ -2,6 +2,7 @@
 import copy
 import json
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 import make_blocked_case as mbc  # noqa: E402
+import validate_dev_runs as vdr  # noqa: E402
 import validate_report as vr  # noqa: E402
 
 JUDGE = {
@@ -195,6 +197,89 @@ def test_other_small_numbers_are_checked():
     assert _kinds(_check("5장")) == [("report_number", "5")]
 
 
+# --- 대조 범위: 에이전트가 넘긴 값, 확인 항목 번호, 해시는 도구 숫자가 아니다 ---------------
+JUDGE_ECHO = {**copy.deepcopy(JUDGE), "reason": "직전 값 0.81 과 7 을 확인하려고",
+              "human_checkpoints": ["H4 측정 오류/장비 문제 판단", "H1~H3 확인"],
+              "rule_fingerprint": {"match": True, "stored": "5367eb1e5370", "current": "5367eb1e5370"}}
+DOCS_ECHO = {"tool": "search_process_docs", "reason": "문서 근거 2.5 확인", "query": "위치 13 재측정 0.62", "k": 3,
+             "query_bigrams": ["13", "재측", "측정"],
+             "results": [{"doc_id": "DOC-03", "score": 2, "matched_bigrams": ["13", "재측"]}]}
+
+
+def _echo_calls():
+    return [
+        {"order": 1, "tool": "get_judgement", "args": {"--wafer": "S0116", "--reason": JUDGE_ECHO["reason"]},
+         "result": JUDGE_ECHO},
+        {"order": 2, "tool": "get_neighbor_trend", "args": {"--wafer": "S0116", "--n": "10", "--reason": "이웃 확인"},
+         "result": TREND},
+        {"order": 3, "tool": "search_process_docs",
+         "args": {"--query": DOCS_ECHO["query"], "--k": "3", "--reason": DOCS_ECHO["reason"]}, "result": DOCS_ECHO},
+    ]
+
+
+def _echo_check(text="", used=None):
+    return vr.validate_report(_report(text, used), _echo_calls())
+
+
+def test_echo_fixture_passes_when_clean():
+    assert _echo_check("두께 B 0.3976, 면저항 B 1.4301, 사람 확인 H4.")["passed"] is True
+
+
+def test_number_only_in_reason_is_blocked():
+    """--reason 에만 있는 숫자는 결과 JSON 에 다시 실려도 대조 대상이 아니다."""
+    assert Decimal("0.81") in vr.tool_numbers(JUDGE_ECHO)                       # 결과 JSON 안에는 있다
+    assert Decimal("0.81") not in vr.tool_result_numbers(JUDGE_ECHO, "get_judgement")
+    assert _kinds(_echo_check(used=[{"value": 0.81, "tool": "get_judgement"}])) == [("used_value", 0.81)]
+    assert _kinds(_echo_check(used=[{"value": 7, "tool": "get_judgement"}])) == [("used_value", 7)]
+    assert _kinds(_echo_check(used=[{"value": 2.5, "tool": "search_process_docs"}])) == [("used_value", 2.5)]
+    assert _kinds(_echo_check("직전 값 0.81")) == [("report_number", "0.81")]
+
+
+def test_nested_tool_reason_sentence_still_counts():
+    """최상위 reason(--reason)만 뺀다. 도구가 만든 중첩 사유 문장 속 숫자는 그대로 대조 대상이다."""
+    assert _echo_check(used=[{"value": 1.6579, "tool": "get_judgement"}])["passed"] is True
+
+
+@pytest.mark.parametrize("value", [13, 0.62, 3])
+def test_number_only_in_search_query_is_blocked(value):
+    """검색어(query), query_bigrams, matched_bigrams, k 에만 있는 숫자는 대조 대상이 아니다."""
+    assert _kinds(_echo_check(used=[{"value": value, "tool": "search_process_docs"}])) == [("used_value", value)]
+
+
+def test_search_query_fields_are_excluded_at_any_depth():
+    nums = vr.tool_result_numbers(DOCS_ECHO, "search_process_docs")
+    assert nums == [Decimal(2)]                                                 # results[0].score 만 남는다
+    assert Decimal(13) in vr.tool_numbers(DOCS_ECHO["query_bigrams"])            # 빼지 않으면 들어가는 값
+    assert _kinds(_echo_check("13건")) == [("report_number", "13")]
+    assert _echo_check("위치 13")["passed"] is True                              # 위치 번호 규칙은 그대로
+
+
+def test_n_requested_is_not_a_tool_number():
+    """n_requested 는 넘긴 n 을 되돌려 준 값이라 대조 대상이 아니다. 본문의 n 은 '넘긴 n' 허용 규칙으로만 통과한다."""
+    assert _kinds(_check(used=[{"value": 10, "tool": "get_neighbor_trend"}])) == [("used_value", 10)]
+    assert _check("같은 장비 직전 10장")["passed"] is True
+
+
+def test_checkpoint_in_tool_result_is_not_a_number():
+    """도구 결과의 'H4' 속 4, 'H1~H3' 속 1·3 은 대조 대상이 아니다."""
+    assert vr.tool_numbers("H4 측정 오류/장비 문제 판단") == []
+    assert vr.tool_numbers("H1~H3 확인") == []
+    for value in (4, 1, 3):
+        assert _kinds(_echo_check(used=[{"value": value, "tool": "get_judgement"}])) == [("used_value", value)]
+
+
+def test_fingerprint_hash_is_not_a_number():
+    """rule_fingerprint 같은 16진수 해시 속 숫자(5367, 1, 5370)는 대조 대상이 아니다."""
+    assert vr.tool_numbers(JUDGE_ECHO["rule_fingerprint"]) == []
+    for value in (5367, 1, 5370):
+        assert _kinds(_echo_check(used=[{"value": value, "tool": "get_judgement"}])) == [("used_value", value)]
+
+
+def test_hash_mask_keeps_plain_numbers():
+    assert vr.tool_numbers("B 0.397552873845818") == [Decimal("0.397552873845818")]
+    assert vr.tool_numbers("12345678") == [Decimal(12345678)]                   # 글자 없는 숫자는 해시가 아님
+
+
 # --- 차단 사례 스크립트 ------------------------------------------------------
 def _summary(text):
     return {"wafer_id": "S0116", "report_json": _report(text), "tool_calls": _calls()}
@@ -246,3 +331,64 @@ def test_validator_runs_on_recorded_reports(path):
     res = vr.validate_report(s.get("report_json"), s.get("tool_calls"))
     assert set(res) == {"passed", "mismatches"}
     json.dumps(res, ensure_ascii=False, allow_nan=False)
+
+
+# --- 차단 사례: 통과한 실행을 바탕으로, base_run 과 바꾼 값 기록 ------------------------
+def test_make_case_records_base_run_and_changes():
+    case = mbc.make_case(_summary("두께 B 0.3976, 면저항 B 1.4301."), "agent_A_20261209-120000_summary.json")
+    assert case["base_run"] == "agent_A_20261209-120000"
+    assert case["changes"] == [{"written_value": "0.4776", "original_text_value": "0.3976",
+                                "original_value": 0.397552873845818, "tool": "get_judgement", "call_order": 1,
+                                "field_path": "metrics.thickness.B", "field_in_string": False}]
+    assert mbc.make_case(_summary("두께 B 0.3976."), "x", base_run="run-1")["base_run"] == "run-1"
+
+
+def test_make_case_refuses_original_that_fails():
+    with pytest.raises(mbc.CaseError):
+        mbc.make_case(_summary("1) 두께 B 0.3976."), "x")
+
+
+def test_locate_value_skips_agent_echo_fields():
+    calls = _echo_calls()
+    assert mbc.locate_value(calls, "get_judgement", 0.81) is None                # --reason 에만 있는 값
+    assert mbc.locate_value(calls, "search_process_docs", 13) is None             # 검색어에서 만든 값
+    assert mbc.locate_value(calls, "get_judgement", 1.6579) == {
+        "call_order": 1, "path": "metrics.thickness.reason", "in_string": True}
+
+
+def _write_summary(path, run_at, text):
+    path.write_text(json.dumps({"run_at": run_at, **_summary(text)}, ensure_ascii=False), encoding="utf-8")
+
+
+def test_latest_passing_summary_skips_failing_runs(tmp_path):
+    with pytest.raises(mbc.CaseError):
+        mbc.latest_passing_summary(tmp_path)
+    _write_summary(tmp_path / "agent_A_20261209-100000_summary.json", "2026-12-09T10:00:00+09:00", "두께 B 0.3976.")
+    _write_summary(tmp_path / "agent_A_20261209-120000_summary.json", "2026-12-09T12:00:00+09:00", "1) 두께 B 0.3976.")
+    _write_summary(tmp_path / "agent_B_20261209-130000_summary.json", "2026-12-09T13:00:00+09:00", "두께 B 0.3976.")
+    path, summary = mbc.latest_passing_summary(tmp_path)
+    assert path.name == "agent_A_20261209-100000_summary.json" and summary["run_at"].startswith("2026-12-09T10")
+    assert mbc.run_id(path) == "agent_A_20261209-100000"
+
+
+def test_latest_passing_summary_stops_when_none_pass(tmp_path):
+    _write_summary(tmp_path / "agent_A_20261209-120000_summary.json", "2026-12-09T12:00:00+09:00", "1) 두께 B 0.3976.")
+    with pytest.raises(mbc.CaseError, match="통과한 시나리오 A 실행이 없다"):
+        mbc.latest_passing_summary(tmp_path)
+
+
+# --- 개발 실행 기록 검증 스크립트 ----------------------------------------------------
+def test_validate_dev_runs(tmp_path):
+    ids = ("agent_A_1", "agent_A_2")
+    _write_summary(tmp_path / "agent_A_1_summary.json", "t1", "1) 두께 B 0.3976.")
+    _write_summary(tmp_path / "agent_A_2_summary.json", "t2", "두께 B 0.3976.")
+    runs = vdr.validate_runs(tmp_path, ids)
+    assert [(r["run_id"], r["passed"]) for r in runs] == [("agent_A_1", False), ("agent_A_2", True)]
+    assert [(m["kind"], m["text_value"]) for m in runs[0]["mismatches"]] == [("report_number", "1")]
+    with pytest.raises(FileNotFoundError):
+        vdr.validate_runs(tmp_path, ("agent_A_9",))
+    assert "개발 실행 기록" in vdr.NOTE
+
+
+def test_dev_runs_script_does_not_name_answer_file():
+    assert "truth" not in (ROOT / "scripts" / "validate_dev_runs.py").read_text(encoding="utf-8").lower()
