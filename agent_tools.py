@@ -43,8 +43,14 @@ NEIGHBOR_N_DEFAULT = 5
 NEIGHBOR_N_MAX = 20
 SEARCH_K_DEFAULT = 3
 SEARCH_K_MAX = 10
-SEARCH_MIN_TERM_LEN = 2
-SEARCH_TITLE_WEIGHT = 2
+
+# 출력 주석 (도구 출력에 그대로 넣는다)
+EDGE_DEFINITION = {
+    "positions": sorted(int(p) for p in EDGE_POSITIONS),
+    "source": "synthetic_sample_design",
+    "note": "가상 샘플 설계 기준이며 실제 측정점 배치로 확인하지 않음",
+}
+CONSECUTIVE_RISE_NOTE = "크기와 무관한 증가 횟수다. 추세 근거로 쓸 때는 B 값 수준과 판정을 함께 본다."
 
 METRICS = ("thickness", "resistance")
 COLS = {"thickness": [f"RAW_VALUE_t_{i}" for i in range(1, pc.N_POINTS + 1)],
@@ -244,6 +250,7 @@ def get_neighbor_trend(wafer: str, n: int = NEIGHBOR_N_DEFAULT) -> dict:
         "n_previous_found": len(items) - 1,
         "wafers": items,
         "consecutive_rise_count": rise,
+        "consecutive_rise_note": CONSECUTIVE_RISE_NOTE,
         "repeat_positions": repeat,
         "definitions": {
             "neighbors": "같은 장비에서 runstart 기준 대상 직전 웨이퍼들 (시간순, 마지막이 대상)",
@@ -313,7 +320,7 @@ def get_position_pattern(wafer: str) -> dict:
     z = {m: _z(v[m], m) for m in METRICS}
     out_pos = {m: _outlier_positions(z[m]) for m in METRICS}
     co = sorted(set(out_pos["thickness"]) & set(out_pos["resistance"]))
-    edge = sorted(int(p) for p in EDGE_POSITIONS)
+    edge = EDGE_DEFINITION["positions"]
     return {
         "tool": "get_position_pattern",
         "data_source": SRC_SAMPLE,
@@ -326,11 +333,7 @@ def get_position_pattern(wafer: str) -> dict:
         "outlier_positions": out_pos,
         "co_outlier_positions": co,
         "co_outlier": bool(co),
-        "edge_positions": {
-            "source": "make_sample.EDGE_POSITIONS",
-            "positions": edge,
-            "note": "가상 샘플 anomaly_edge 생성에 쓴 위치를 그대로 재사용. 중심 위치 정의는 없음",
-        },
+        "edge_definition": dict(EDGE_DEFINITION, positions=list(edge)),
         "outlier_in_edge_positions": {m: [p for p in out_pos[m] if p in edge] for m in METRICS},
         "rule_fingerprint": _rule_fp(),
     }
@@ -357,12 +360,17 @@ def _parse_doc(text: str) -> dict:
             "check_items": checks, "project_usage": body.get("이 프로젝트에서의 쓰임")}
 
 
-def _terms(query: str) -> list:
-    seen = []
-    for t in re.findall(r"\w+", query.lower()):
-        if len(t) >= SEARCH_MIN_TERM_LEN and t not in seen:
-            seen.append(t)
-    return seen
+def _bigrams(text: str) -> set:
+    """공백·문장부호를 지운(글자·숫자만 남긴) 소문자 문자열의 두 글자 단위 집합."""
+    s = "".join(ch for ch in text.lower() if ch.isalnum())
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def _doc_bigrams(d: dict) -> set:
+    out = set()
+    for field in (d["title"], d["summary"], d["project_usage"] or "", *d["check_items"]):
+        out |= _bigrams(field)
+    return out
 
 
 def search_process_docs(query: str, k: int = SEARCH_K_DEFAULT) -> dict:
@@ -370,27 +378,20 @@ def search_process_docs(query: str, k: int = SEARCH_K_DEFAULT) -> dict:
         raise ToolError("검색어가 비어 있음")
     if not (1 <= k <= SEARCH_K_MAX):
         raise ToolError(f"k 는 1~{SEARCH_K_MAX} 이어야 함 (받은 값 {k})")
-    terms = _terms(query)
+    q = _bigrams(query)
     hits = []
     for d in _docs():
-        title = d["title"].lower()
-        body = " ".join([d["summary"], d["project_usage"] or "", *d["check_items"]]).lower()
-        score, matched = 0, []
-        for t in terms:
-            s = SEARCH_TITLE_WEIGHT * title.count(t) + body.count(t)
-            if s:
-                score += s
-                matched.append(t)
-        if score:
-            hits.append({**d, "score": score, "matched_terms": matched})
+        matched = q & _doc_bigrams(d)
+        if matched:
+            hits.append({**d, "score": len(matched), "matched_bigrams": sorted(matched)})
     hits.sort(key=lambda h: (-h["score"], h["doc_id"]))
     return {
         "tool": "search_process_docs",
         "query": query,
         "k": k,
-        "terms": terms,
-        "scoring": (f"검색어를 단어로 나눠(길이 {SEARCH_MIN_TERM_LEN} 이상) 제목 일치 {SEARCH_TITLE_WEIGHT}점, "
-                    "요약·쓰임·확인할 것 일치 1점씩 더한 단순 키워드 점수. 일치 없으면 빈 목록"),
+        "query_bigrams": sorted(q),
+        "scoring": ("검색어와 문서(제목·요약·쓰임·확인할 것)에서 공백·문장부호를 지운 뒤 두 글자 단위(bigram) "
+                    "집합의 교집합 크기. 점수 0 문서 제외, 동점은 문서 ID 순"),
         "results": hits[:k],
     }
 

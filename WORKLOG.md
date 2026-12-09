@@ -243,3 +243,61 @@ test_agent_tools가 확인하는 것:
 3. `search_process_docs`는 단순 부분 문자열 일치다. 조사가 붙은 검색어('가장자리에서' 등)는 일치하지 않을 수 있다.
 4. `agent_tools.py`는 `EDGE_POSITIONS` 때문에 `make_sample`을 import한다. make_sample 모듈에는 정답 파일 이름 상수가 있지만 import만으로는 파일을 읽지 않는다(실행 중 차단 테스트 통과). 정적 검사는 지시대로 `agent_tools.py` 소스만 본다.
 5. 영역 C 문구('근거 인용 정확도')는 이번 지시 범위(영역 B)가 아니어서 그대로 두었다.
+
+## 2026-12-09 (3) 도구 출력 주석, 문서 검색 bigram
+
+새 기능은 추가하지 않았다. `criteria.json`, `data/`, `.claude/settings.local.json`은 바꾸지 않았고, rule_fingerprint는 5367eb1e5370 그대로다. push는 하지 않았다. 시작 전 상태: `git status` 깨끗, `pytest -q` 60 passed.
+
+### 1. 영역 B '165/165건'의 분모 (설명만, 코드 변경 없음)
+
+- 분모 165는 정답 파일에서 `case_type`이 `normal`인 웨이퍼 수다. 이 웨이퍼들은 normal 생성 규칙으로 만든 것이고, 시나리오 B의 앞 5장도 여기에 들어간다. 웨이퍼 판정이 normal인 수(174장)와는 다르다.
+- 영역 B 표는 `case_type`별로 한 행씩이다. 200장 중 빠진 웨이퍼는 없다. 나머지 35장은 다른 행에서 센다.
+
+| case_type | 장수 | 기대 판정 | 채점 결과 |
+|---|---|---|---|
+| normal | 165 | normal | 165/165건 일치 |
+| anomaly_edge | 10 | anomaly | 10/10건 일치 |
+| borderline | 6 | hold_borderline | 6/6건 일치 |
+| measurement_suspect | 4 | hold_measurement | 4/4건 일치 |
+| missing_ok | 4 | normal | 4/4건 일치 |
+| missing_fail | 3 | hold_missing | 3/3건 일치 |
+| repeat_spike | 3 | hold_measurement | 3/3건 일치 |
+| rising_trend | 5 | normal | 5/5건 일치 |
+| 합계 | 200 | | |
+
+- 웨이퍼 판정 normal 174장 = normal 165 + missing_ok 4 + rising_trend 5. missing_ok와 rising_trend는 기대 판정도 normal이지만 생성 규칙이 달라 별도 행으로 센다.
+
+### 2~5. 바꾼 것
+
+- `get_position_pattern`:
+  - `edge_definition` 필드를 추가했다: `{"positions": [13,14,15,16,17], "source": "synthetic_sample_design", "note": "가상 샘플 설계 기준이며 실제 측정점 배치로 확인하지 않음"}`.
+  - 같은 정보를 담던 기존 `edge_positions` 필드는 출처 표기가 둘이 되지 않도록 이 필드로 대체했다.
+  - 가장자리 위치를 쓰는 도구는 이것 하나뿐이다.
+- `get_neighbor_trend`: `consecutive_rise_note` 필드를 추가했다. 계산 방식은 그대로다.
+- `search_process_docs`:
+  - 점수를 bigram 겹침으로 바꿨다. 검색어와 문서(제목·요약·쓰임·확인할 것)에서 공백·문장부호를 지우고(글자·숫자만 남김) 소문자로 바꾼 뒤, 두 글자 단위 집합의 교집합 크기를 점수로 쓴다.
+  - 문서 쪽 집합은 필드별 bigram의 합집합이다.
+  - 점수 0인 문서는 빼고, 동점은 문서 ID 순으로 정렬한다. 외부 라이브러리는 쓰지 않았다.
+  - 출력 필드 `terms`와 `matched_terms`는 `query_bigrams`와 `matched_bigrams`로 바뀌었다.
+- 테스트(`tests/test_agent_tools.py`):
+  - 세 검색어의 상위 3개를 확인하는 테스트 3개를 추가했다.
+  - 점수 정의를 확인하는 테스트 4개를 추가했다. 문서 파일에서 bigram 교집합을 직접 계산해 결과 순서와 점수가 같은지 본다.
+  - 새 필드 2개의 존재와 값을 확인하는 테스트 2개를 추가했다.
+  - 기존 테스트의 '일치 없음' 검색어를 바꿨다. '일치하지않는검색어'는 bigram 방식에서 DOC-03의 '않는다'와 겹쳐 점수가 2가 된다. 그래서 검색어를 'xqzv wkjp'로 바꿨다. 기대값(빈 목록)은 그대로다.
+
+### 테스트 결과
+
+`python -m pytest -q`: **69 passed** (기존 60 + 새 테스트 9).
+
+### 세 검색어 상위 3개
+
+| 검색어 | 1 | 2 | 3 |
+|---|---|---|---|
+| 가장자리에서 | DOC-02 (4: 가장·에서·자리·장자) | DOC-01 (3: 가장·자리·장자) | DOC-03 (1: 에서) |
+| 재측정이 필요한지 | DOC-02 (5: 이필·재측·정이·측정·필요) | DOC-04 (2: 재측·측정) | DOC-05 (1: 측정) |
+| 연속으로 상승 | DOC-03 (2: 연속·으로) | DOC-04 (1: 으로) | DOC-05 (1: 으로) |
+
+### 사람이 확인할 것
+
+1. bigram 방식에서는 '에서', '으로', '않는'처럼 조사나 어미에서 나온 bigram도 점수에 들어간다. 그래서 '가장자리에서'의 3위가 '에서' 하나로 걸린 DOC-03이고, '재측정이 필요한지'에서는 '보정이 필요하다'와 겹친 DOC-02가 DOC-04보다 앞선다. 조사 bigram을 뺄지는 사람이 정해야 한다(이번에는 지시대로 교집합 크기만 썼다).
+2. `edge_positions` 필드를 없애고 `edge_definition`으로 대체한 것이 괜찮은지 확인해야 한다.

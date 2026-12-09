@@ -166,7 +166,7 @@ def test_search_process_docs():
     assert "가장자리 보정 적용 여부" in out["results"][0]["check_items"]
     scores = [r["score"] for r in out["results"]]
     assert scores == sorted(scores, reverse=True) and len(scores) <= 3
-    none, code = _call("search_process_docs", "--query", "일치하지않는검색어")
+    none, code = _call("search_process_docs", "--query", "xqzv wkjp")   # 문서와 겹치는 bigram 없음
     assert code == 0 and none["results"] == []
     usage, _ = _call("search_process_docs", "--query", "관리도", "--k", "1")
     assert usage["results"][0]["doc_id"] == "DOC-03" and usage["results"][0]["project_usage"]
@@ -296,3 +296,63 @@ def test_cli_outputs_are_json(scenario):
                  []):
         out, code = _cli(*argv)
         assert code == 1 and set(out) == {"error"}, argv
+
+
+# ---------------------------------------------------------------------------
+# 문서 검색: bigram 겹침 점수
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("query, expected_any", [
+    ("가장자리에서", {"DOC-01", "DOC-02"}),
+    ("재측정이 필요한지", {"DOC-04"}),
+    ("연속으로 상승", {"DOC-03"}),
+])
+def test_search_bigram_queries_top3(query, expected_any):
+    out, code = _call("search_process_docs", "--query", query)
+    assert code == 0
+    top3 = [r["doc_id"] for r in out["results"][:3]]
+    assert set(top3) & expected_any, (query, top3)
+
+
+def _bigram_set(text):
+    s = "".join(ch for ch in text.lower() if ch.isalnum())
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+@pytest.mark.parametrize("query", ["가장자리에서", "재측정이 필요한지", "연속으로 상승", "측정"])
+def test_search_bigram_score_definition(query):
+    out, _ = _call("search_process_docs", "--query", query, "--k", "10")
+    q = _bigram_set(query)
+    expected = []
+    for p in DOCS:
+        lines = p.read_text(encoding="utf-8").splitlines()
+        body = [ln for ln in lines[1:] if not ln.startswith("## ")]
+        doc = set()
+        for part in [lines[0].split(" ", 2)[2], *body]:   # 제목(문서 ID 제외)과 본문 줄
+            doc |= _bigram_set(part.lstrip("- "))
+        score = len(q & doc)
+        if score:
+            expected.append((p.stem, score))
+    expected.sort(key=lambda t: (-t[1], t[0]))
+    assert [(r["doc_id"], r["score"]) for r in out["results"]] == expected
+    assert all(r["score"] == len(r["matched_bigrams"]) > 0 for r in out["results"])
+
+
+# ---------------------------------------------------------------------------
+# 출력 주석 필드
+# ---------------------------------------------------------------------------
+def test_edge_definition_field(scenario):
+    for sid in scenario:
+        for wid, _, _ in scenario[sid]:
+            out, _ = _call("get_position_pattern", "--wafer", wid)
+            assert out["edge_definition"] == {
+                "positions": [13, 14, 15, 16, 17],
+                "source": "synthetic_sample_design",
+                "note": "가상 샘플 설계 기준이며 실제 측정점 배치로 확인하지 않음",
+            }
+
+
+def test_consecutive_rise_note_field(scenario):
+    for sid in scenario:
+        out, _ = _call("get_neighbor_trend", "--wafer", _target(scenario, sid))
+        assert out["consecutive_rise_note"] == "크기와 무관한 증가 횟수다. 추세 근거로 쓸 때는 B 값 수준과 판정을 함께 본다."
+        assert "consecutive_rise_count" in out
