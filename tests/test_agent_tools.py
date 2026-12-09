@@ -265,6 +265,20 @@ def test_judgement_matches_judge_wafer(scenario):
                 assert out["metrics"][m]["B"] == pytest.approx(exp[m]["B"])
 
 
+def test_get_judgement_rules_come_from_pvd_core(monkeypatch):
+    """rules 는 pvd_core.CONSTANTS 의 판정 규칙 상수를 그대로 싣는다(도구 코드에 숫자를 새로 쓰지 않음)."""
+    out, code = _call("get_judgement", "--wafer", "S0116")
+    assert code == 0
+    assert out["rules"] == {"source": "pvd_core.CONSTANTS",
+                            "z_outlier_threshold": pc.CONSTANTS["JUDGE_Z_OUTLIER"],
+                            "missing_hold_min_points": pc.CONSTANTS["JUDGE_MISSING_HOLD"],
+                            "n_points": pc.CONSTANTS["N_POINTS"]}
+    for key, field in (("JUDGE_Z_OUTLIER", "z_outlier_threshold"), ("JUDGE_MISSING_HOLD", "missing_hold_min_points"),
+                       ("N_POINTS", "n_points")):
+        monkeypatch.setitem(pc.CONSTANTS, key, "바뀐 값")              # 상수를 바꾸면 그대로 따라간다
+        assert at._judge_rules()[field] == "바뀐 값"
+
+
 def test_rule_mismatch_stops_judgement(scenario, monkeypatch):
     crit = json.loads(CRITERIA.read_text(encoding="utf-8"))
     bad = copy.deepcopy(crit)

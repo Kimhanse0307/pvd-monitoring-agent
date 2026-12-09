@@ -10,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
+import agent_tools as at  # noqa: E402
 import make_blocked_case as mbc  # noqa: E402
 import validate_dev_runs as vdr  # noqa: E402
 import validate_report as vr  # noqa: E402
@@ -175,7 +176,7 @@ def test_identifiers_in_report_text_are_ignored():
 
 
 def test_position_number_passes_but_bare_number_needs_used_value():
-    assert _check("위치 9의 |z|가 기준 4 이상")["passed"] is True
+    assert _check("위치 9의 |z|가 가장 크다")["passed"] is True
     assert _check("위치9 와 위치 17")["passed"] is True
     assert _kinds(_check("9번째 점")) == [("report_number", "9")]                       # '위치' 없는 9
     assert _check("9번째 점", used=[{"value": 9, "tool": "get_judgement"}])["passed"] is True
@@ -187,9 +188,51 @@ def test_n_passed_to_tool_is_allowed():
     assert _kinds(_check("같은 장비 직전 10장", n=None)) == [("report_number", "10")]   # n 을 넘기지 않음
 
 
-@pytest.mark.parametrize("text", ["17점", "95% 신뢰수준", "3장 반복", "|z| 4 이상"])
+@pytest.mark.parametrize("text", ["17점", "95% 신뢰수준"])
 def test_allowed_constants(text):
     assert _check(text)["passed"] is True
+
+
+@pytest.mark.parametrize("text, number", [("3장 반복", "3"), ("|z| 4 이상", "4"), ("결측 3점 이상", "3"),
+                                          ("기준 4.0", "4.0")])
+def test_rule_constants_3_4_need_tool_value(text, number):
+    """3, 4 는 허용 상수가 아니다. 도구 결과에서 used_values 로 가져오지 않으면 차단."""
+    assert _kinds(_check(text)) == [("report_number", number)]
+
+
+JUDGE_RULES = {**copy.deepcopy(JUDGE), "rules": {"source": "pvd_core.CONSTANTS", "z_outlier_threshold": 4.0,
+                                                  "missing_hold_min_points": 3, "n_points": 17}}
+
+
+def _rules_check(text, extra_used, judge=JUDGE_RULES):
+    calls = _calls()
+    calls[0] = {**calls[0], "result": judge}
+    used = [{"value": 0.397552873845818, "tool": "get_judgement"}, *extra_used]
+    return vr.validate_report(_report(text, used), calls)
+
+
+def test_rule_constant_from_get_judgement_rules_passes():
+    """get_judgement 의 rules 에 있는 4(3)를 used_values 로 가져오면 통과한다."""
+    assert _rules_check("위치 9의 |z|가 기준 4 이상", [{"value": 4.0, "tool": "get_judgement"}])["passed"] is True
+    assert _rules_check("|z| 4.0 이상", [{"value": 4.0, "tool": "get_judgement"}])["passed"] is True
+    assert _rules_check("결측 3점 이상", [{"value": 3, "tool": "get_judgement"}])["passed"] is True
+    # rules 가 없는 결과(이전 기록)에서는 같은 used_value 가 차단된다
+    res = _rules_check("|z| 4 이상", [{"value": 4.0, "tool": "get_judgement"}], judge=JUDGE)
+    assert _kinds(res) == [("used_value", 4.0)]
+
+
+def test_real_get_judgement_rules_supply_4():
+    """실제 get_judgement 출력(가상 샘플 S0014: 사유 문장에 4 가 없음)의 rules 4 로 '|z| 4' 가 통과한다."""
+    out = {**at.get_judgement("S0014"), "reason": "테스트"}
+    without = {k: v for k, v in out.items() if k != "rules"}
+    assert Decimal(4) in vr.tool_result_numbers(out, "get_judgement")
+    assert Decimal(4) not in vr.tool_result_numbers(without, "get_judgement")
+    calls = [{"order": 1, "tool": "get_judgement", "args": {"--wafer": "S0014"}, "result": out}]
+    report = {"judgement": out["wafer_decision"], "report_text": "측정 오류 의심 기준은 |z| 4 이상이다.",
+              "used_values": [{"value": out["rules"]["z_outlier_threshold"], "tool": "get_judgement"}]}
+    assert vr.validate_report(report, calls) == {"passed": True, "mismatches": []}
+    calls[0]["result"] = without
+    assert vr.validate_report(report, calls)["passed"] is False
 
 
 def test_other_small_numbers_are_checked():

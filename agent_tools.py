@@ -203,7 +203,19 @@ def get_judgement(wafer: str) -> dict:
                    "hold_band": {k: crit[m]["final_threshold"]["hold_band"][k] for k in ("lower", "upper")}}
                for m in METRICS},
         },
+        "rules": _judge_rules(),
         "rule_fingerprint": _rule_fp(),
+    }
+
+
+def _judge_rules() -> dict:
+    """판정 규칙 상수. 값은 pvd_core.CONSTANTS 에서 그대로 읽는다(여기서 숫자를 새로 정하지 않음)."""
+    c = pc.CONSTANTS
+    return {
+        "source": "pvd_core.CONSTANTS",
+        "z_outlier_threshold": c["JUDGE_Z_OUTLIER"],          # 측정 오류 의심 |z| 기준
+        "missing_hold_min_points": c["JUDGE_MISSING_HOLD"],   # 결측 보류 최소 점 수
+        "n_points": c["N_POINTS"],                            # 측정점 수
     }
 
 

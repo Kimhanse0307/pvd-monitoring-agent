@@ -770,3 +770,46 @@ claude는 실행하지 않았다. 실행 기록 원본은 바꾸지 않았다. p
 - (8)의 확인 사항 4: 121937 보고서는 목록 번호를 쓰지 않고 ■와 (a), (b)로 항목을 나눴으며 검증을 통과했다.
 - 테스트 2개 추가: 기록 자동 찾기(다른 라벨과 결과 파일 제외, run_at 순서, 없을 때 오류), 소스에 실행 ID 고정 없음.
 - `python -m pytest -q`: **250 passed**. 새 테스트 2개와, 실행 기록마다 도는 기존 테스트 2종이 4회차 기록으로 1개씩 늘었다.
+
+## 2026-12-09 (10) 검증기 허용 상수 축소
+
+claude는 실행하지 않았다. `.claude/settings.local.json`, `outputs/criteria.json`, `data/`, `agent/system_prompt.md`, 실행 기록 원본은 바꾸지 않았다. push는 하지 않았다.
+
+시작 전 상태: `git status` 깨끗함(41b8f72). `pytest -q`는 **250 passed**였다. 지시의 246개와 다른 것은 (9)에서 4개가 늘었기 때문이고, 실패는 없었다.
+
+### 바꾼 것
+
+- `agent_tools.py`: get_judgement 출력에 `rules`를 넣었다.
+  - 값은 `{"source": "pvd_core.CONSTANTS", "z_outlier_threshold": JUDGE_Z_OUTLIER, "missing_hold_min_points": JUDGE_MISSING_HOLD, "n_points": N_POINTS}`다. 모두 `pc.CONSTANTS`에서 읽고, 도구 코드에 숫자를 새로 쓰지 않았다.
+  - `RULES["judge_wafer"]` 문장은 넣지 않았다. 그 문장에는 '(1)'~'(5)', '2점' 같은 숫자가 있어 get_judgement의 대조 후보가 늘어난다(검증이 느슨해지는 방향).
+  - rule_fingerprint는 그대로 5367eb1e5370(match true)이다.
+- `validate_report.py`: `ALLOWED_CONSTANTS`를 (17, 95, 3, 4)에서 (17, 95)로 줄였다. '위치 N', 도구에 넘긴 n, 날짜 가림은 그대로다.
+
+### 기존 테스트 기대값 변경 (규칙 변경에 따른 것)
+
+3과 4를 허용 상수로 적어 둔 기존 테스트 2개의 기대값을 바꿨다. 지시한 규칙 변경과 정면으로 맞서는 기대값이라 바꿨다.
+- `test_allowed_constants`: 매개변수 '3장 반복'과 '|z| 4 이상'을 뺐다(17점, 95% 신뢰수준은 그대로). 뺀 두 문장은 새 테스트에서 차단을 확인한다.
+- `test_position_number_passes_but_bare_number_needs_used_value`의 첫 줄 '위치 9의 |z|가 기준 4 이상'을 '위치 9의 |z|가 가장 크다'로 바꿨다. 이 줄은 위치 번호 허용을 보는 줄이고, '기준 4'는 이제 used_values가 있어야 통과한다.
+
+### 새 테스트 (7개)
+
+- 도구 결과에 없는 3이나 4를 보고서에 쓰면 차단: '3장 반복', '|z| 4 이상', '결측 3점 이상', '기준 4.0'.
+- get_judgement의 `rules`에 있는 4(와 3)를 used_values로 가져오면 통과한다. `rules`가 없는 결과(이전 기록)에서는 같은 used_value가 차단된다.
+- 실제 get_judgement 출력(가상 샘플 S0014)으로 확인했다. 사유 문장에 4가 없는 웨이퍼라 `rules`가 있으면 '|z| 4'가 통과하고, `rules`를 빼면 차단된다.
+- `test_agent_tools.py`: `rules`가 `pc.CONSTANTS` 값과 같고, 상수를 바꾸면 그대로 따라간다.
+
+### 4개 개발 실행 다시 검증 (`runs/validator_dev_runs_A.json`)
+
+| 실행 ID | 통과 | 불일치 |
+|---|---|---|
+| agent_A_20261209-112336 | 아니오 | 목록 번호 '1' 1건 |
+| agent_A_20261209-113355 | 예 | 없음 |
+| agent_A_20261209-114509 | 아니오 | 목록 번호 '1' 1건 |
+| agent_A_20261209-121937 | 예 | 없음 |
+
+- 결과는 이전과 같다(결과 파일은 created_at만 바뀜). 규칙은 고치지 않았다.
+- 같은 이유: 네 보고서 모두 본문의 3·4를 도구 결과 값으로 used_values에 넣어 두었다. get_position_pattern의 `z_outlier_threshold` 4.0, get_judgement 사유 문장의 '≥ 4', 이웃 추이·장비 프로필의 개수 3이다.
+- 112336·114509의 목록 번호 '3)', '4)'도 같은 used_values 3, 4와 맞아서 통과한다(목록 번호 '1'만 걸린다).
+- 차단 시연 사례(`runs/validator_blocked_case_A.json`)의 바탕 실행 113355는 새 검증기에서도 통과하므로 다시 만들지 않았다.
+
+`python -m pytest -q`(작업 1까지): **255 passed** (250 − 2 + 7).

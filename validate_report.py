@@ -14,7 +14,8 @@ report 는 REPORT_JSON(dict), tool_calls 는 run_agent 요약의 tool_calls(각 
   3) report_text 의 숫자:
      - 식별자를 먼저 가림: H1~H4, [DOC-0x]·DOC-0x, equipment_숫자, 웨이퍼 ID(S숫자, V숫자), 날짜(YYYY-MM-DD 등).
      - '위치 N'(N 은 1~17)은 위치 번호로 허용. '위치' 없이 나온 1~17 은 위치 번호로 보지 않는다.
-     - 허용 상수: 17, 95, 3, 4, 에이전트가 도구에 넘긴 n 값.
+     - 허용 상수: 17, 95, 에이전트가 도구에 넘긴 n 값. (판정 규칙 상수 3, 4 는 허용 상수가 아니다.
+       get_judgement 의 rules 등 도구 결과에서 used_values 로 가져와야 통과한다.)
      - 나머지는 used_values 중 하나와 일치해야 한다. 정수는 정확히, 실수는 보고서에 쓴 자릿수로 도구 값을
        반올림해 비교, % 가 붙은 값은 도구 값 x100 을 같은 방식으로 비교.
 재작성 루프와 폴백 처리는 여기서 하지 않는다(폴백 문구 상수만 둔다).
@@ -26,7 +27,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 FALLBACK_MESSAGE = "수치 정합성 검증 실패로 자동 보고서를 중단하고 담당자 검토로 전환"
 
-ALLOWED_CONSTANTS = (17, 95, 3, 4)       # 점 개수, 신뢰수준, 판정 규칙 상수
+ALLOWED_CONSTANTS = (17, 95)             # 점 개수, 신뢰수준. 판정 규칙 상수(3, 4)는 get_judgement 의 rules 로 대조
 POSITION_RANGE = (1, 17)
 
 # 날짜: YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD (뒤에 붙은 시각·시간대까지 날짜의 일부로 가림)

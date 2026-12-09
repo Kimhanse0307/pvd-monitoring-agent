@@ -42,14 +42,14 @@ streamlit run app.py
 | `app_logic.py` | 앱 표시용 데이터 구성(판정 호출, 요약 표, 성적표, 웨이퍼 상세). Streamlit에 의존하지 않는다. |
 | `app.py` | Streamlit 화면. |
 | `tests/test_app.py` | 앱 표시 판정과 `judge_wafer` 일치, 규칙 지문, 규칙 불일치 처리를 검증한다. |
-| `agent_tools.py` | 에이전트 도구 5개 CLI. `python agent_tools.py <도구이름> [인자] --reason "<고른 이유>"`(`--reason` 필수, 출력 JSON의 `reason`에 그대로 담음), 결과는 UTF-8 JSON 한 개, 오류는 `{"error": ...}`와 종료 코드 1. 가상 샘플 웨이퍼, `criteria.json`, `docs/DOC-0*.md`만 읽는다. |
+| `agent_tools.py` | 에이전트 도구 5개 CLI. `python agent_tools.py <도구이름> [인자] --reason "<고른 이유>"`(`--reason` 필수, 출력 JSON의 `reason`에 그대로 담음), 결과는 UTF-8 JSON 한 개, 오류는 `{"error": ...}`와 종료 코드 1. 가상 샘플 웨이퍼, `criteria.json`, `docs/DOC-0*.md`만 읽는다. get_judgement 출력의 `rules`에는 판정 규칙 상수(측정 오류 의심 \|z\| 기준, 결측 보류 최소 점 수, 측정점 수)를 `pvd_core.CONSTANTS`에서 읽어 넣는다. |
 | `docs/DOC-01.md`~`DOC-05.md` | 근거 문서(요약, 확인할 것). `search_process_docs`가 검색한다. |
 | `tests/test_agent_tools.py` | 정답 파일 차단 상태에서 도구 실행, 문서에 숫자 없음, 이웃 추이 값 대조, JSON 출력을 검증한다. |
 | `run_agent.py` | 에이전트 실행기. `python run_agent.py --wafer <ID> --label <라벨>`. claude CLI를 `-p`, stream-json으로 프로젝트 밖 폴더(`~/.pvd_agent_sandbox`)에서 띄운다. 원본을 `runs/agent_<라벨>_<YYYYMMDD-HHMMSS>.jsonl`, 요약을 같은 이름의 `_summary.json`으로 새로 만든다(덮어쓰지 않음). 실행 직전에 그 폴더부터 드라이브 루트까지와 `~/.claude/`에 CLAUDE.md가 있는지 검사해 `context_isolation`에 적고, 있으면 실행하지 않는다. |
 | `agent/system_prompt.md` | 에이전트 시스템 프롬프트. 시나리오·정답·기대 결과는 넣지 않는다(테스트로 검사). |
 | `agent/tool_guard.py` | 에이전트 실행에만 붙는 PreToolUse 훅. `python agent_tools.py <도구>` 외의 명령과 도구를 실행 전에 막는다. 훅 설정은 run_agent가 실행 폴더에 절대 경로로 만들어 `--settings`로 붙인다. |
 | `tests/test_run_agent.py` | 직접 만든 stream-json 예시로 요약 파서(도구 호출, `[SELECT_REASON]`, REPORT_JSON, 판정 대조), 새 파일 생성, 명령 옵션, 훅, 중계 파일(직접 실행과 같은 결과, 허용 파일만 읽음), CLAUDE.md 검사를 검증한다. claude는 실행하지 않는다. |
-| `validate_report.py` | 보고서 수치 정합성 검증. 판정 일치, used_values가 도구 결과 숫자와 일치, report_text 숫자가 used_values와 일치(식별자·'위치 N'·허용 상수 제외)하는지 본다. 도구 결과 중 에이전트가 넘긴 값이 다시 실린 필드(--reason, 검색어와 그 2글자 조각, 되돌려 준 인자)와 H1~H4, 16진수 해시는 대조 대상이 아니다. |
+| `validate_report.py` | 보고서 수치 정합성 검증. 판정 일치, used_values가 도구 결과 숫자와 일치, report_text 숫자가 used_values와 일치(식별자·'위치 N'·허용 상수 17과 95·도구에 넘긴 n 제외)하는지 본다. 판정 규칙 상수 3, 4는 허용 상수가 아니라 get_judgement의 `rules` 등 도구 결과에서 가져와야 한다. 도구 결과 중 에이전트가 넘긴 값이 다시 실린 필드(--reason, 검색어와 그 2글자 조각, 되돌려 준 인자)와 H1~H4, 16진수 해시는 대조 대상이 아니다. |
 | `scripts/make_blocked_case.py` | 원본 보고서가 검증을 통과한 가장 최근 시나리오 A 실행(`base_run`)의 숫자 하나를 일부러 바꿔 검증기 차단을 보이는 시연 사례(`runs/validator_blocked_case_A.json`)를 만든다. 통과한 실행이 없으면 멈춘다. |
 | `scripts/validate_dev_runs.py` | `runs/agent_A_*_summary.json`(시나리오 A 개발 실행 기록)을 모두 찾아 현재 검증기를 돌린 결과를 `runs/validator_dev_runs_A.json`에 저장한다. |
 | `tests/test_validate_report.py` | 검증 규칙(판정 변경, 없는 숫자, 반올림, %, 식별자, 위치 번호, n 값, 대조에서 빼는 필드)과 차단 사례·개발 실행 검증 스크립트를 검증한다. |
