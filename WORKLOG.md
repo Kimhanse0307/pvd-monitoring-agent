@@ -158,3 +158,88 @@ A 웨이퍼의 면저항 B는 스파이크 점을 포함한 값이다.
 5. 앱 영역 B의 보류 대상에 repeat_spike를 넣어 16장이 됐다(전에는 13장). 데모 버튼 대상도 S0014, S0054, S0013, S0016으로 바뀌었다. 위 12/08 기록의 대표 웨이퍼 ID는 이전 샘플 기준이다.
 6. 품질 라벨 대조: `quality_overall`은 0/1 값이며 1=Bad로 가정했다(`pvd_core.to_bad`, 데이터 문서에 인코딩 명시 없음). 확인용으로 overall 값과 나머지 라벨의 bad 여부를 맞춘 값 대조표를 md 4절에 넣었다.
 7. 라벨 대조 스크립트를 저장소에 넣을지 결정이 필요하다. 지금은 스크래치 폴더에만 있다.
+
+## 2026-12-09 (2) 에이전트 도구 5개, 근거 문서, 시나리오 A 부호, 영역 B 문구
+
+멈춤 조건에는 해당하지 않았다. `data/`, `outputs/criteria.json`, `.claude/settings.local.json`은 바꾸지 않았다. rule_fingerprint는 5367eb1e5370 그대로다. push는 하지 않았다.
+
+### 한 일
+
+0. 시작 전 점검: `git status`는 깨끗했다(스냅샷 커밋 없음). `pytest -q`는 46 passed였다.
+1. `agent_tools.py`(CLI, 도구 5개)를 새로 만들었다.
+   - 실행 형식은 `python agent_tools.py <도구이름> [인자]`다. 결과는 UTF-8 JSON 한 개, 오류는 `{"error": ...}`와 종료 코드 1이다.
+   - 읽는 경로는 모듈 상단 상수 `SAMPLE_PATH`, `CRITERIA_PATH`, `DOCS_DIR`/`DOCS_PATTERN`뿐이다. 읽기 전에 `_allowed`로 확인하고, 다른 경로는 `ToolError`로 거부한다.
+   - 판정은 `pvd_core.judge_with_rule_check` 결과만 쓴다. 사유 문장은 그 결과 값을 옮긴 것이다.
+   - 출력에서 `synthetic_sample`(가상 샘플)과 `real_data_criteria`(실데이터로 정한 기준)를 필드로 구분했다.
+   - `get_neighbor_trend`:
+     - n은 기본 5, 범위 1~20이다. 21 이상이나 0 이하는 error다.
+     - `consecutive_rise_count`는 대상에서 끝나는, B가 직전보다 계속 커진 구간의 웨이퍼 수다(대상 포함, 반환 목록 안에서만 센다). 대상 B가 없으면 0이다.
+     - `repeat_positions`는 반환 목록 안에서 |z| ≥ 4가 2장 이상 나온 위치와 장수다.
+   - `get_position_pattern`의 가장자리: `make_sample.EDGE_POSITIONS`(13~17)를 재사용했다. **중심 정의 없음**: pvd_core와 make_sample.py에 중심 상수가 없어 만들지 않았다.
+   - `search_process_docs`: 검색어를 2글자 이상 단어로 나눠 부분 문자열 일치를 센다. 제목 일치는 2점, 요약·쓰임·확인할 것 일치는 1점이다. 일치가 없으면 빈 목록이다.
+2. `docs/DOC-01.md`~`DOC-05.md`를 지시 내용 그대로 만들었다.
+   - '확인할 것'은 쉼표 기준으로 항목을 나눠 목록으로 적었다(문구는 그대로).
+   - 숫자, 강의 코드, 절 번호, 연도, 저자, URL은 없다.
+3. 시나리오 A의 부호를 +로 통일했다.
+   - `make_sample.py`에서 부호 난수(`rng.choice`)는 그대로 뽑고 결과만 `SCENARIO_A_SPIKE_SIGN = +1`로 덮어쓴다. 그래서 난수 소비 순서는 같다.
+   - 새 결과를 먼저 스크래치 폴더에 만들어 `samples/`와 비교했다. 바뀐 것은 S0103과 S0116의 `RAW_VALUE_r_9` 두 값뿐이다. S0113은 원래 +였다.
+   - 정답 파일은 바이트 동일했다. 비교를 통과한 뒤 `samples/`에 다시 생성했고, 결과가 비교본과 바이트 동일함을 확인했다.
+   - 판정: 3장 모두 hold_measurement 그대로다. 스파이크를 포함한 면저항 B는 S0103이 1.4498→1.6261, S0116이 1.5889→1.4301로 바뀌었다. 그 점을 뺀 B는 0.5130 / 0.4704 / 0.4138이다.
+4. 앱 영역 B 문구를 바꿨다.
+   - 제목을 '규칙 로직 단위 테스트 (가상 샘플 200장, 실데이터 분포 반영)'로 바꿨다.
+   - 표의 일치율(%)을 'n/n건 일치'로 바꾸고, 보류 지표도 '16/16건 일치' 형식으로 바꿨다.
+   - 안내문의 '성능'을 '실제 공정에서 이상을 얼마나 잘 찾는지'로 바꿨다.
+5. 테스트를 추가했다.
+   - `tests/test_agent_tools.py` 13개
+   - `tests/test_app.py` 영역 B 문구 1개
+   - `tests/test_sample.py` 시나리오 A의 z = +6 확인
+6. `CLAUDE.md`(명령, 구조 2줄)와 `README.md`(파일 표)에 도구와 문서를 추가했다.
+
+### 바뀐 파일
+
+| 파일 | 내용 |
+|---|---|
+| `agent_tools.py` | 새 파일 |
+| `docs/DOC-01.md`~`DOC-05.md` | 새 파일 |
+| `tests/test_agent_tools.py` | 새 파일 |
+| `make_sample.py` | `SCENARIO_A_SPIKE_SIGN`, `make_metric(fixed_sign)`, README 문구 |
+| `samples/sample_wafers_SYNTHETIC.csv`, `samples/README.md` | 다시 생성. CSV는 S0103·S0116의 `RAW_VALUE_r_9`만 바뀜 |
+| `app_logic.py`, `app.py` | 영역 B 문구와 건수 표기 |
+| `tests/test_app.py`, `tests/test_sample.py` | 영역 B 문구 테스트, 시나리오 A 부호 확인 |
+| `CLAUDE.md`, `README.md`, `WORKLOG.md` | 문서 |
+
+### 테스트 결과
+
+`python -m pytest -q`: **60 passed** (기존 46 + test_agent_tools 13 + 영역 B 문구 1).
+
+test_agent_tools가 확인하는 것:
+- `agent_tools.py` 소스에 'sample_truth'와 'truth'가 없다.
+- `open`, `Path.open`, `pandas.read_csv`를 감싸 경로에 'truth'가 있으면 예외를 낸다. 차단이 실제로 켜졌는지 먼저 확인한 뒤, 시나리오 A·B·C 15장 × 도구 5개 = 75회를 실행해도 오류가 없다. 이때 프로젝트 안에서 연 파일은 허용 목록(샘플 CSV, criteria.json, docs)뿐이다.
+- 허용 목록 밖 경로를 거부한다.
+- 문서에서 'DOC-0x'를 지우면 숫자가 없고, 제목과 절 형식이 맞다.
+- 문서 검색 결과의 순서와 빈 결과.
+- 이웃 추이:
+  - n 기본값은 5, n=21은 error, n=20은 정상이다.
+  - 시나리오 C 마지막 웨이퍼의 두께 `consecutive_rise_count`가 샘플 CSV에서 `uniformity_rel_fixed`로 직접 계산한 값(6)과 같다.
+  - 시나리오 A의 반복 위치는 9번 × 3장이다.
+- `get_judgement`가 `judge_wafer` 직접 호출과 같고, 규칙 불일치면 판정을 중단한다.
+- 장비 정보는 두 출처가 필드로 분리돼 있다.
+- CLI 출력이 한 줄 JSON이고, 오류는 종료 코드 1이다.
+
+### 시나리오 A·B·C 마지막 웨이퍼 도구 출력 요약 (가상 샘플)
+
+| 시나리오 | wafer_id | get_judgement | get_neighbor_trend (n=5) |
+|---|---|---|---|
+| A | S0116 (equipment_6) | hold_measurement. 면저항 위치 9 \|z\| 6.00, 그 점을 뺀 B 0.4138 < 하한 1.5393. 두께 normal 0.3976. 확인 지점 H4 | 직전 5장 = 앞선 normal 3장 + S0103·S0113. repeat_positions 면저항 위치 9 × 3. rise 두께 1, 면저항 2 |
+| B | S0025 (equipment_15) | anomaly, 장비 경고. 두께 B 2.1075 > 상한 1.7457, 면저항 B 1.9534 > 상한 1.6187. 확인 지점 H2, H3, H4 장비 점검 | 직전 5장 모두 normal. 대상의 이탈 위치는 두께 17, 면저항 13·14. repeat 없음. rise 두께 2, 면저항 4 |
+| C | S0119 (equipment_9) | hold_borderline. 두께 B 1.7335가 [1.6579, 1.7457] 안. 면저항 normal 0.4390. 확인 지점 '담당자 이상 여부 판단' | 두께 B 0.80 → 1.00 → 1.20 → 1.40 → 1.55 → 1.7335. rise 두께 6, 면저항 2. repeat 없음 |
+
+세 웨이퍼 모두 rule_fingerprint 일치(5367eb1e5370), 종료 코드 0.
+
+### 사람이 확인할 것
+
+1. 가장자리 정의: `make_sample.EDGE_POSITIONS`(13~17)는 가상 샘플에서 anomaly_edge를 만들 때 쓴 위치다. 실제 17점 배치에서 확인한 가장자리 정의가 아니다. 중심 정의는 없어서 만들지 않았다.
+2. `consecutive_rise_count`는 크기와 상관없이 증가만 센다. 시나리오 B 대상의 면저항은 normal 범위 안의 증가로 4가 나오고, A 대상의 면저항은 2가 나온다. 보고서가 '연속 N장 상승'을 근거로 쓸 때 B값 수준이나 판정도 함께 보게 할지 정해야 한다.
+3. `search_process_docs`는 단순 부분 문자열 일치다. 조사가 붙은 검색어('가장자리에서' 등)는 일치하지 않을 수 있다.
+4. `agent_tools.py`는 `EDGE_POSITIONS` 때문에 `make_sample`을 import한다. make_sample 모듈에는 정답 파일 이름 상수가 있지만 import만으로는 파일을 읽지 않는다(실행 중 차단 테스트 통과). 정적 검사는 지시대로 `agent_tools.py` 소스만 본다.
+5. 영역 C 문구('근거 인용 정확도')는 이번 지시 범위(영역 B)가 아니어서 그대로 두었다.

@@ -43,7 +43,7 @@
 - borderline: 목표 B ~ 균등(lower, upper), 최대 |z| < 4
 - measurement_suspect: normal 위에 무작위 한 점의 z를 ±6로, 그 점을 뺀 16점 B < lower
 - missing_ok / missing_fail: normal 위에 무작위 위치를 두 지표 모두 결측(NaN)
-- repeat_spike (시나리오 A 전용): measurement_suspect와 같은 규칙이되 스파이크 위치를 면저항 위치 9로 고정
+- repeat_spike (시나리오 A 전용): measurement_suspect와 같은 규칙이되 스파이크 위치를 면저항 위치 9, 방향 +로 고정(z = +6). 부호 난수는 그대로 뽑고 결과만 +로 덮어씀
 - rising_trend (시나리오 C 전용): normal과 같은 규칙이되 두께 목표 B를 추출하지 않고 0.8, 1, 1.2, 1.4, 1.55로 고정
 - 영향받지 않는 지표는 normal
 - 생성 후 `pvd_core.uniformity_rel_fixed`(지표 B)와 `pvd_core.judge_wafer`로 재계산해 조건을 확인하고, 불충족 웨이퍼만 다시 생성(최대 100회)
@@ -61,7 +61,7 @@
 
 | 시나리오 | 장비 | 웨이퍼 (runstart 순) | 기대 판정 | expected_findings |
 |---|---|---|---|---|
-| A 반복 이탈 | equipment_6 | repeat_spike 3장: 면저항 위치 9만 \|z\| = 6, 나머지는 normal 조건 | 3장 모두 hold_measurement | repeat_position |
+| A 반복 이탈 | equipment_6 | repeat_spike 3장: 면저항 위치 9만 z = +6, 나머지는 normal 조건 | 3장 모두 hold_measurement | repeat_position |
 | B 상충 근거 | equipment_15 | normal 5장 → anomaly_edge(두께·면저항 모두) 1장 | 앞 5장 normal, 마지막 anomaly + 장비 경고 | conflicting_evidence |
 | C 경계 + 상승 추세 | equipment_9 | rising_trend 5장(두께 B 0.8, 1, 1.2, 1.4, 1.55) → borderline(두께) 1장, 면저항은 normal | 앞 5장 normal, 마지막 hold_borderline | rising_trend |
 

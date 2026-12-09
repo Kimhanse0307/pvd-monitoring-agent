@@ -42,6 +42,7 @@ CASE_PLAN = [
 # 에이전트 시연용 설계 시나리오. sequence 는 같은 장비 안에서 runstart 순서, 마지막이 target.
 # 시나리오 웨이퍼는 CASE_PLAN 에서 생성한 웨이퍼 중 (case_type, affected_metric) 이 맞는 것을 생성 순서대로 고른다.
 SCENARIO_A_SPIKE_POSITION = 9                      # repeat_spike: 면저항 위치 9 (1부터)
+SCENARIO_A_SPIKE_SIGN = 1.0                        # repeat_spike: 이탈 방향 + (부호 난수는 그대로 뽑고 덮어씀)
 SCENARIO_C_TREND_B = (0.8, 1.0, 1.2, 1.4, 1.55)    # rising_trend: 두께 목표 B (순서대로)
 SCENARIOS = [
     {"id": "A", "equipment": "equipment_6", "expected_findings": "repeat_position",
@@ -151,10 +152,11 @@ def sample_normal_b(rng, p) -> float:
     raise GenerationError("normal 목표 B 추출 실패")
 
 
-def make_metric(rng, kind: str, p: dict, fixed_target=None, fixed_spike=None) -> dict:
+def make_metric(rng, kind: str, p: dict, fixed_target=None, fixed_spike=None, fixed_sign=None) -> dict:
     """kind: normal | borderline | anomaly | measurement. z, 목표 B, 스파이크 위치를 반환.
 
     fixed_target: 목표 B 를 추출하지 않고 이 값으로 (rising_trend). fixed_spike: 스파이크 위치 0부터 (repeat_spike).
+    fixed_sign: 스파이크 부호 (repeat_spike). 난수 소비 순서를 바꾸지 않도록 부호 난수는 그대로 뽑은 뒤 덮어쓴다.
     """
     spike = None
     if fixed_target is not None:
@@ -182,7 +184,10 @@ def make_metric(rng, kind: str, p: dict, fixed_target=None, fixed_spike=None) ->
     elif kind == "measurement":
         spike = int(rng.integers(pc.N_POINTS)) if fixed_spike is None else int(fixed_spike)
         z = z.copy()
-        z[spike] = float(rng.choice([-1.0, 1.0])) * SPIKE_Z
+        sign = float(rng.choice([-1.0, 1.0]))
+        if fixed_sign is not None:
+            sign = float(fixed_sign)
+        z[spike] = sign * SPIKE_Z
     return {"z": z, "base_z": base, "target": target, "spike": spike}
 
 
@@ -261,7 +266,7 @@ def kinds_for(case_type: str, affected: str) -> dict:
 def fixed_for(case_type: str, affected: str, k: int) -> dict:
     """시나리오 전용 케이스의 고정값. k = 같은 CASE_PLAN 항목 안에서의 순번."""
     if case_type == "repeat_spike":
-        return {affected: {"spike": SCENARIO_A_SPIKE_POSITION - 1}}
+        return {affected: {"spike": SCENARIO_A_SPIKE_POSITION - 1, "sign": SCENARIO_A_SPIKE_SIGN}}
     if case_type == "rising_trend":
         return {affected: {"target": SCENARIO_C_TREND_B[k]}}
     return {}
@@ -276,7 +281,7 @@ def make_wafer(rng, case_type, affected, n_missing, crit, params, fixed=None) ->
         for m in METRICS:
             gen_kind = kinds[m] if kinds[m] in ("anomaly", "borderline", "measurement") else "normal"
             f = fixed.get(m, {})
-            infos[m] = make_metric(rng, gen_kind, params[m], f.get("target"), f.get("spike"))
+            infos[m] = make_metric(rng, gen_kind, params[m], f.get("target"), f.get("spike"), f.get("sign"))
             values[m] = to_values(infos[m]["z"], params[m])
             base_values[m] = to_values(infos[m]["base_z"], params[m])
         missing_pos = None
@@ -480,7 +485,7 @@ def readme_text(crit: dict, seed: int) -> str:
         f"- measurement_suspect: normal 위에 무작위 한 점의 z를 ±{SPIKE_Z:g}로, 그 점을 뺀 16점 B < lower",
         "- missing_ok / missing_fail: normal 위에 무작위 위치를 두 지표 모두 결측(NaN)",
         f"- repeat_spike (시나리오 A 전용): measurement_suspect와 같은 규칙이되 스파이크 위치를 면저항 "
-        f"위치 {SCENARIO_A_SPIKE_POSITION}로 고정",
+        f"위치 {SCENARIO_A_SPIKE_POSITION}, 방향 +로 고정(z = +{SPIKE_Z:g}). 부호 난수는 그대로 뽑고 결과만 +로 덮어씀",
         f"- rising_trend (시나리오 C 전용): normal과 같은 규칙이되 두께 목표 B를 추출하지 않고 "
         f"{', '.join(f'{b:g}' for b in SCENARIO_C_TREND_B)}로 고정",
         "- 영향받지 않는 지표는 normal",
@@ -503,7 +508,7 @@ def readme_text(crit: dict, seed: int) -> str:
         "| 시나리오 | 장비 | 웨이퍼 (runstart 순) | 기대 판정 | expected_findings |",
         "|---|---|---|---|---|",
         f"| A 반복 이탈 | {SCENARIOS[0]['equipment']} | repeat_spike 3장: 면저항 위치 {SCENARIO_A_SPIKE_POSITION}만 "
-        f"\\|z\\| = {SPIKE_Z:g}, 나머지는 normal 조건 | 3장 모두 hold_measurement | {SCENARIOS[0]['expected_findings']} |",
+        f"z = +{SPIKE_Z:g}, 나머지는 normal 조건 | 3장 모두 hold_measurement | {SCENARIOS[0]['expected_findings']} |",
         f"| B 상충 근거 | {SCENARIOS[1]['equipment']} | normal 5장 → anomaly_edge(두께·면저항 모두) 1장 | "
         f"앞 5장 normal, 마지막 anomaly + 장비 경고 | {SCENARIOS[1]['expected_findings']} |",
         f"| C 경계 + 상승 추세 | {SCENARIOS[2]['equipment']} | rising_trend 5장(두께 B "

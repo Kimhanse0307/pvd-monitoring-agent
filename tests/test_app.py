@@ -1,6 +1,7 @@
 """앱(app.py, app_logic.py) 검증. samples/, outputs/ 는 읽기만 하고, 규칙 불일치 사본은 pytest 임시 폴더에 만든다."""
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -186,3 +187,24 @@ def test_app_inputs_are_samples_and_criteria_only():
     assert al.CRITERIA_PATH == ROOT / "outputs" / "criteria.json"
     text = (ROOT / "app.py").read_text(encoding="utf-8") + (ROOT / "app_logic.py").read_text(encoding="utf-8")
     assert '"data"' not in text and "apc_spc" not in text and "load_csv" not in text
+
+
+# ---------------------------------------------------------------------------
+# 영역 B 문구: '규칙 로직 단위 테스트', 비율 대신 건수, '정확도'·'성능' 없음
+# ---------------------------------------------------------------------------
+def test_area_b_wording(inputs):
+    wafers, crit, truth = inputs
+    results, check = al.judge_all(wafers, crit)
+    ss = al.sample_scorecard(wafers, results, truth, check)
+    assert "규칙 로직 단위 테스트" in al.SAMPLE_LABEL
+    assert all(re.fullmatch(r"\d+/\d+건 일치", t) for t in ss["per_case"]["결과"])
+    assert re.fullmatch(r"\d+/\d+건 일치", ss["held_text"])
+    texts = [al.SAMPLE_LABEL, al.SAMPLE_TEXT, al.SCORING_STOPPED, ss["held_text"],
+             *map(str, ss["per_case"].columns), *ss["per_case"].astype(str).to_numpy().ravel()]
+    for t in texts:
+        assert "정확도" not in t and "성능" not in t and "%" not in t, t
+
+    at = _run_app()
+    assert any("규칙 로직 단위 테스트" in h.value for h in at.subheader)
+    shown = _metric_values(at)
+    assert shown["보류 대상 → 보류 판정"] == ss["held_text"]

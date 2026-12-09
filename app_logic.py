@@ -56,9 +56,9 @@ WHY_TEXT = {
     "both": "기준 근처(경계)이거나 한 점 이탈",
     "b_only": "웨이퍼 전체 편차는 평범하지만 한 점만 크게 튐 (일반 3σ로는 안 보임)",
 }
-SAMPLE_LABEL = "가상 샘플 기준 (실데이터 분포를 반영한 200장)"
+SAMPLE_LABEL = "규칙 로직 단위 테스트 (가상 샘플 200장, 실데이터 분포 반영)"
 SAMPLE_TEXT = ("이상(anomaly) 케이스는 시연을 위해 만든 합성 케이스입니다. 이 영역의 수치는 판정 규칙이 설계대로 "
-               "작동하는지 보여 주며, 실제 공정의 이상 탐지 성능을 뜻하지 않습니다.")
+               "작동하는지 확인한 건수이며, 실제 공정에서 이상을 얼마나 잘 찾는지를 뜻하지 않습니다.")
 PENDING_TEXT = "보고서 수치 일치율(validate_report), 근거 인용 정확도: 12/11~12/12 연결 예정"
 SCORING_STOPPED = "규칙 불일치로 채점 중단"
 
@@ -171,13 +171,18 @@ def sample_scorecard(wafers: pd.DataFrame, results: list, truth: pd.DataFrame, c
         sel = case == c
         n = int(sel.sum())
         k = int((dec[sel] == exp).sum())
-        rows.append({"케이스": c, "기대 판정": exp, "장수": n, "일치": k, "일치율": k / n if n else None})
+        rows.append({"케이스": c, "기대 판정": exp, "결과": match_text(k, n)})
     hold_sel = case.isin(HOLD_TARGET_CASES)
     n_hold = int(hold_sel.sum())
     held = int(dec[hold_sel].isin(pc.HOLD_DECISIONS).sum())
     wrong_anomaly = int((dec[hold_sel] == "anomaly").sum())
     return {"per_case": pd.DataFrame(rows), "n_hold_targets": n_hold, "held": held,
-            "held_ratio": held / n_hold if n_hold else None, "hold_as_anomaly": wrong_anomaly}
+            "held_text": match_text(held, n_hold), "hold_as_anomaly": wrong_anomaly}
+
+
+def match_text(k: int, n: int) -> str:
+    """영역 B 표기: 비율(%) 대신 건수."""
+    return f"{k}/{n}건 일치"
 
 
 # ---------------------------------------------------------------------------

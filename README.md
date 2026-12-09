@@ -42,6 +42,9 @@ streamlit run app.py
 | `app_logic.py` | 앱 표시용 데이터 구성(판정 호출, 요약 표, 성적표, 웨이퍼 상세). Streamlit에 의존하지 않는다. |
 | `app.py` | Streamlit 화면. |
 | `tests/test_app.py` | 앱 표시 판정과 `judge_wafer` 일치, 규칙 지문, 규칙 불일치 처리를 검증한다. |
+| `agent_tools.py` | 에이전트 도구 5개 CLI. `python agent_tools.py <도구이름> [인자]`, 결과는 UTF-8 JSON 한 개, 오류는 `{"error": ...}`와 종료 코드 1. 가상 샘플 웨이퍼, `criteria.json`, `docs/DOC-0*.md`만 읽는다. |
+| `docs/DOC-01.md`~`DOC-05.md` | 근거 문서(요약, 확인할 것). `search_process_docs`가 검색한다. |
+| `tests/test_agent_tools.py` | 정답 파일 차단 상태에서 도구 실행, 문서에 숫자 없음, 이웃 추이 값 대조, JSON 출력을 검증한다. |
 
 ## 데이터 형식 메모
 

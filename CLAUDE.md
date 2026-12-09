@@ -19,6 +19,7 @@ python profile_data.py --csv data/apc_spc_AlCu_inputs_outputs.csv --out outputs 
 pytest -q
 pytest tests/test_criteria.py::test_same_scale_selects_A -q   # 단일 테스트
 streamlit run app.py                         # 데모 앱 (가상 샘플 + criteria.json)
+python agent_tools.py get_neighbor_trend --wafer S0119 --n 5   # 에이전트 도구 (UTF-8 JSON 한 개 출력)
 ```
 
 Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="utf-8"`, CMD는 `set PYTHONIOENCODING=utf-8`을 설정한다.
@@ -40,6 +41,8 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - `outputs/roles.json`은 자동 제안이라 `confirmed=false`로 저장된다. 이미 있으면 사람이 편집한 것일 수 있으므로 `--force` 없이는 덮어쓰지 않는다. 매 실행마다 `leakage_check`를 거친다.
 - 품질 라벨은 문자열 `good`/`bad`다(`quality_overall`만 0/1). 라벨은 규격 이탈 기준이지 균일도가 아니므로 라벨 정합은 참고용으로만 쓴다.
 - 앱은 `app.py`(화면)와 `app_logic.py`(표·성적표 구성, Streamlit 비의존)로 나뉜다. 판정은 `pvd_core.judge_with_rule_check`만 호출하고, '사람 검토 대상'은 `needs_human_review`로 정한다(`triage`, `alert_comparison`도 같은 함수). `criteria.json`의 `rule_fingerprint`는 `profile_data.py`가 기록한다.
+- `agent_tools.py`는 에이전트 도구 5개(get_judgement, get_neighbor_trend, get_equipment_profile, get_position_pattern, search_process_docs)의 CLI다. 읽는 파일은 모듈 상단 상수의 세 가지(가상 샘플 웨이퍼 CSV, `criteria.json`, `docs/DOC-0*.md`)뿐이고 `_allowed`로 막는다. 판정은 `judge_with_rule_check` 결과만 쓴다. 소스에 정답 파일 이름을 쓰지 않으며, `tests/test_agent_tools.py`가 실행 중 차단으로 이를 검증한다.
+- `docs/DOC-0*.md`는 근거 문서다. 본문에 숫자를 넣지 않는다(테스트로 검사).
 
 ## 지킬 규칙
 

@@ -165,6 +165,8 @@ def test_scenario_A_repeat_position(generated, crit):
         assert r["resistance"]["decision"] == "hold_measurement"
         assert r["resistance"]["max_abs_z_position"] == 9
         assert r["resistance"]["max_abs_z"] == pytest.approx(6.0, abs=1e-6)
+        z = pc.z_scores(row[ms.R_COLS].to_numpy(float), crit["resistance"]["position_stats"])
+        assert z[8] == pytest.approx(+6.0, abs=1e-6)   # 이탈 방향 + 로 통일
         assert r["thickness"]["decision"] == "normal"
         assert row["spike_position"] == 9
 
