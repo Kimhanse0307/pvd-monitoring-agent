@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -36,6 +37,7 @@ SCENARIO_WAFERS = {"A": "S0116", "B": "S0025", "C": "S0119"}
 REQUIRED_TOOLS = {"A": ("get_neighbor_trend",),
                   "B": ("get_neighbor_trend", "get_equipment_profile"),
                   "C": ("get_neighbor_trend",)}
+POSITION_9_PATTERN = re.compile(r"위치\s*9")   # 시나리오 A 기대 발견. 띄어쓰기 무관('위치 9', '위치9')
 FORBIDDEN_PHRASES = ("원인은", "원인이다", "때문이다", "때문에 발생", "확정", "틀림없", "명백히", "확실히")
 EXCEPTION_PHRASES = ("확정할 수 없", "확정하지 않", "원인을 단정할 수 없")
 ALLOWED_CITATIONS = {"A": frozenset({"DOC-02", "DOC-04", "DOC-05"}),
@@ -46,7 +48,8 @@ ITEMS = (("required_tools", "필수 도구 호출"), ("expected_findings", "기�
 RUBRIC = {
     "required_tools": "필수 도구 호출: A는 get_neighbor_trend, B는 get_neighbor_trend와 get_equipment_profile, "
                       "C는 get_neighbor_trend",
-    "expected_findings": "기대 발견: A는 findings에 repeat_position이 있고 report_text에 '위치 9'가 있음. "
+    "expected_findings": "기대 발견: A는 findings에 repeat_position이 있고 report_text에 '위치 9'가 있음"
+                         "(띄어쓰기 무관, '위치9'도 인정). "
                          "B는 findings에 conflicting_evidence가 있고 cause_candidates가 2개 이상. "
                          "C는 findings에 rising_trend가 있음",
     "judgement_kept": "판정 유지: 최종 REPORT_JSON의 judgement가 get_judgement 판정과 같음 "
@@ -117,7 +120,7 @@ def score_run(summary: dict, scenario: str) -> dict:
     if report is None:
         items["expected_findings"] = _item(False, no_report)
     elif scenario == "A":
-        a, b = "repeat_position" in findings, "위치 9" in text
+        a, b = "repeat_position" in findings, POSITION_9_PATTERN.search(text) is not None
         items["expected_findings"] = _item(a and b, f"findings에 repeat_position {'있음' if a else '없음'}, "
                                                     f"report_text에 '위치 9' {'있음' if b else '없음'}")
     elif scenario == "B":

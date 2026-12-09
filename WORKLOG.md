@@ -1005,3 +1005,18 @@ settings.local.json, outputs/criteria.json, data/, agent/system_prompt.md, runs/
 
 - 평가 실행: `python run_eval.py`. 유료이며 claude를 9번 이상 부른다. 먼저 `python run_eval.py --check`로 해시와 계획을 확인할 수 있다.
 - 위 '정한 것과 채점표 해석'에서 최종 차단 채점 방식을 그대로 둘지 정한다.
+
+## 2026-12-09 (13) 채점 '위치 9' 띄어쓰기 무관
+
+사용자 결정으로 score_eval.py 시나리오 A 항목 2의 '위치 9' 검사만 바꿨다. 다른 채점 규칙은 그대로다.
+- 검사: 문자열 포함(`"위치 9" in text`) → 정규식 `위치\s*9`. '위치9', '위치  9'도 통과한다.
+  - 원래 통과하던 문장은 모두 그대로 통과한다(조건을 넓히기만 함).
+  - '위치 19', '9번 위치'는 그대로 실패다.
+- `RUBRIC`의 항목 2 문장에 "(띄어쓰기 무관, '위치9'도 인정)"을 덧붙였다.
+- 테스트 7개 추가(`test_scenario_A_position_9_ignores_spacing`).
+- 동결 대상 파일과 runs/는 바꾸지 않았다. `python run_eval.py --check`: 동결 해시 일치.
+- 이 변경 시점에 사람이 시작한 9회 평가(`runs/eval_20261209-144628_manifest.json`, 14:46 시작)가 진행 중이었다.
+  - run_eval은 시작할 때 score_eval을 이미 불러왔으므로, 그 평가가 끝날 때 자동 채점은 바꾸기 전 규칙으로 된다.
+  - 새 규칙으로 채점하려면 평가가 끝난 뒤 `python score_eval.py`를 다시 실행해야 한다.
+
+`python -m pytest -q`: **297 passed**. 그중 기존 기록 파싱 테스트가 새로 생긴 평가 기록 jsonl 1개를 함께 읽었다(289 + 7 + 1).

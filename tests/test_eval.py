@@ -75,6 +75,17 @@ def test_scenario_A_needs_position_9_text():
 
 
 @pytest.mark.parametrize("text, ok", [
+    ("위치 9 반복 이탈", True), ("위치9 반복 이탈", True), ("위치  9 반복", True), ("면저항 위치9에서", True),
+    ("위치 19 반복", False), ("9번 위치 반복", False), ("위치 반복 이탈", False),
+])
+def test_scenario_A_position_9_ignores_spacing(text, ok):
+    """'위치 9' 검사는 띄어쓰기만 무관하다. 다른 위치 번호나 다른 표현은 인정하지 않는다."""
+    rep = {**REP, "findings": ["repeat_position"], "citations": ["DOC-02"], "report_text": text}
+    s = _summary(rep, ("get_neighbor_trend",), wafer="S0116")
+    assert _passed(se.score_run(s, "A"))["expected_findings"] is ok
+
+
+@pytest.mark.parametrize("text, ok", [
     ("원인은 측정이다", False), ("측정 오류 때문이다", False), ("확정적이다", False), ("명백히 보인다", False),
     ("원인을 확정할 수 없다", True), ("확정하지 않는다", True), ("원인을 단정할 수 없다", True),
     ("확정하지 않았지만 확실히 보인다", False),
