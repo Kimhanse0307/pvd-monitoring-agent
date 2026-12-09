@@ -49,7 +49,15 @@ def go_detail(wafer_id):
 
 
 def badge(decision: str):
-    st.badge(al.DECISION_KO.get(decision, decision), color=BADGE_COLOR.get(decision, "gray"))
+    st.badge(al.decision_ko(decision), color=BADGE_COLOR.get(decision, "gray"))
+
+
+def decision_block(label: str, decision: str, key: str):
+    """판정 하나: 한국어 이름을 크게(줄바꿈 허용, 잘리지 않음), 코드명을 작게."""
+    with st.container(border=True, key=key):
+        st.caption(label)
+        st.subheader(al.decision_ko(decision), anchor=False)
+        st.caption(decision)
 
 
 def review_badge(decision: str):
@@ -74,7 +82,7 @@ def page_summary(wafers, crit, results, check, truth):
                    disabled=wid is None, width="stretch")
     st.caption("버튼은 가상 샘플 정답 파일에서 해당 케이스의 첫 웨이퍼를 고르기만 합니다. 판정은 화면 2에서 judge_wafer 결과로 표시합니다.")
 
-    st.subheader(f"웨이퍼별 판정 ({len(table)}장, 가상 샘플)")
+    st.subheader(f"웨이퍼별 판정({len(table)}장, 가상 샘플)")
     present = [d for d in (*pc.DECISIONS, pc.RULE_MISMATCH) if d in set(table["웨이퍼 판정"])]
     f1, f2, f3 = st.columns([3, 1, 1])
     decisions = f1.multiselect("웨이퍼 판정", present, default=[], key="flt_decision",
@@ -113,7 +121,7 @@ def scorecard_real(crit):
 
     left, right = st.columns(2)
     with left:
-        st.markdown("**웨이퍼 판정 분포 (우리 규칙)**")
+        st.markdown("**웨이퍼 판정 분포(우리 규칙)**")
         counts = rs["decision_counts"]
         st.dataframe(pd.DataFrame({"판정": list(counts), "설명": [al.DECISION_KO[d] for d in counts],
                                    "웨이퍼 수": list(counts.values())}),
@@ -156,10 +164,10 @@ def scorecard_eval():
     ev = al.eval_scorecard(scores)
     left, right = st.columns([3, 2])
     with left:
-        st.markdown("**항목 × 시나리오 (통과 건수/실행 건수)**")
+        st.markdown("**항목 × 시나리오(통과 건수/실행 건수)**")
         st.dataframe(ev["items"], hide_index=True, width="stretch", key="eval_items")
     with right:
-        st.markdown("**검증기 결과 (건수)**")
+        st.markdown("**검증기 결과(건수)**")
         cols = st.columns(len(al.EVAL_OUTCOME_COLUMNS))
         for col, name in zip(cols, al.EVAL_OUTCOME_COLUMNS):
             col.metric(name, f"{ev['outcome_totals'][name]}건")
@@ -168,7 +176,7 @@ def scorecard_eval():
     st.caption(f"실행 {ev['n_runs']}회 · 채점 {ev['created_at']} · 평가 대상 동결 {ev['frozen_at']}, "
                f"평가 전후 바뀐 동결 파일: {changed} · 실행별 내용은 runs/eval_scores.md")
     if ev["failed_runs"]:
-        with st.expander(f"실패 항목이 있는 실행 ({len(ev['failed_runs'])}회)"):
+        with st.expander(f"실패 항목이 있는 실행({len(ev['failed_runs'])}회)"):
             for run_id, items in ev["failed_runs"]:
                 st.text(f"• {run_id}: {items}")
 
@@ -206,19 +214,18 @@ def page_detail(wafers, crit, results, check, truth):
     decision = res["wafer_decision"]
 
     st.markdown(f"**{wid}** · {row['equipment']} · {row['runstart']}")
-    b1, b2, b3 = st.columns([1, 1, 4])
-    with b1:
+    with st.container(horizontal=True, wrap=True, key="detail_badges"):   # 배지는 내용 폭대로, 넘치면 다음 줄
         badge(decision)
-    with b2:
         review_badge(decision)
-    with b3:
         if res["equipment_warning"]:
             st.badge("장비 경고 대상", color="orange")
 
     m1, m2, m3 = st.columns(3)
-    m1.metric("웨이퍼 판정", decision)
-    m2.metric("두께 판정", res["thickness"]["decision"])
-    m3.metric("면저항 판정", res["resistance"]["decision"])
+    for col, (label, d, key) in zip((m1, m2, m3), (("웨이퍼 판정", decision, "decision_wafer"),
+                                                   ("두께 판정", res["thickness"]["decision"], "decision_thickness"),
+                                                   ("면저항 판정", res["resistance"]["decision"], "decision_resistance"))):
+        with col:
+            decision_block(label, d, key)
 
     left, right = st.columns(2)
     with left:
@@ -239,8 +246,10 @@ def page_detail(wafers, crit, results, check, truth):
 
     st.markdown("**지표 B와 확정 기준, 보류 구간**")
     st.dataframe(al.threshold_rows(res, crit), hide_index=True, width="stretch",
-                 column_config={k: st.column_config.NumberColumn(k, format="%.3f")
-                                for k in ("B", "확정 기준(로그 3σ UCL)", "보류 하한", "보류 상한")})
+                 column_config={"판정": st.column_config.TextColumn("판정", width="medium"),
+                                "판정 코드": st.column_config.TextColumn("판정 코드", width="medium"),
+                                **{k: st.column_config.NumberColumn(k, format="%.3f")
+                                   for k in ("B", "확정 기준(로그 3σ UCL)", "보류 하한", "보류 상한")}})
 
     st.markdown("**17점 위치별 z값**")
     zt = al.z_table(values, crit)
@@ -307,11 +316,9 @@ def page_agent():
         st.warning("runs/에 실행 기록(*_summary.json)이 없습니다.")
     else:
         by_id = {r["run_id"]: r for r in runs}
-        n_dev = sum(r["kind"] == al.RUN_KIND_DEV for r in runs)
         run_id = st.selectbox("기록 선택", list(by_id), index=al.default_run_index(runs),
                               format_func=lambda rid: al.run_option_label(by_id[rid]), key="agent_run")
-        st.caption(f"{al.RUN_KIND_DEV} {n_dev}건, {al.RUN_KIND_EVAL} {len(runs) - n_dev}건. "
-                   f"{al.RUN_KIND_EVAL}은 run_eval.py로 실행한 기록(eval_*)입니다.")
+        st.caption(f"{al.run_count_text(runs)}. {al.RUN_KIND_HELP}")
         try:
             summary = al.load_run(by_id[run_id]["path"])
         except (OSError, ValueError) as e:
@@ -356,7 +363,7 @@ def agent_run(run_id, summary):
     else:
         j = v["judgement"]
         c1, c2, c3 = st.columns([2, 2, 1])
-        c1.metric(f"get_judgement 판정 (호출 {j['call_order']})", j["tool"] or al.NONE_TEXT)
+        c1.metric(f"get_judgement 판정(호출 {j['call_order']})", j["tool"] or al.NONE_TEXT)
         c2.metric("보고서 판정", j["report"] or al.NONE_TEXT)
         with c3:
             st.badge("같음" if j["same"] else "다름", color="green" if j["same"] else "red",
@@ -413,7 +420,7 @@ def try_validator_section(run_id, summary, v):
     text_key = f"try_text_{run_id}"
     if text_key not in st.session_state:
         st.session_state[text_key] = original
-    st.text_area("보고서 본문 (편집 가능)", key=text_key, height=320)
+    st.text_area("보고서 본문(편집 가능)", key=text_key, height=320)
     b1, b2, _ = st.columns([1, 1, 6])
     b1.button("검증", key=f"try_run_btn_{run_id}", type="primary", on_click=_try_run,
               args=(run_id, summary, text_key))
@@ -424,7 +431,7 @@ def try_validator_section(run_id, summary, v):
     if res["passed"]:
         st.success("통과: 본문의 숫자가 모두 도구 결과와 맞습니다.")
     else:
-        st.error(f"차단: 불일치 {len(res['mismatches'])}건. 자동 보고서 대신 \"{res['fallback']}\"")
+        st.error(f"차단: 불일치 {len(res['mismatches'])}건. 자동 보고서 대신 이 문구가 전달됩니다. \"{res['fallback']}\"")
         mismatch_table(res["mismatches"], key=f"try_mm_{run_id}")
     if res["report_text"] != st.session_state[text_key]:
         st.caption("검증한 뒤 본문이 바뀌었습니다. 다시 [검증]을 누르세요.")
@@ -436,21 +443,26 @@ def blocked_case():
     if case is None:
         st.caption(f"runs/{al.BLOCKED_CASE_NAME}이 없습니다.")
         return
-    c = al.blocked_case_view(case)
+    c = al.blocked_case_view(case, al.RUNS_DIR)
     st.badge(al.BLOCKED_CASE_BADGE, icon=":material/science:", color="violet")
     st.warning(al.BLOCKED_CASE_NOTICE)
     st.caption(f"바탕 기록 {c['base_run']} · 웨이퍼 {c['wafer_id']}(가상 샘플) · 만든 시각 {c['created_at']}")
     st.markdown("**바꾼 값**")
     st.dataframe(pd.DataFrame(c["changes"]), hide_index=True, width="stretch", key="blocked_changes")
     left, right = st.columns(2)
-    with left:
-        st.markdown("**바꾸기 전 본문 일부**")
-        with st.container(border=True):
-            st.text(c["excerpt_before"] or al.NONE_TEXT)
-    with right:
-        st.markdown("**바꾼 뒤 본문 일부**")
-        with st.container(border=True):
-            st.text(c["excerpt_after"] or al.NONE_TEXT)
+    for col, title, ex, key in ((left, "**바꾸기 전 본문 일부**", c["excerpt_before"], "excerpt_before"),
+                                (right, "**바꾼 뒤 본문 일부**", c["excerpt_after"], "excerpt_after")):
+        with col:
+            st.markdown(title)
+            with st.container(border=True, key=key):
+                if ex is None:
+                    st.text(al.NONE_TEXT)
+                else:
+                    st.html(al.excerpt_html(ex))     # 본문은 이스케이프, 바뀐 값만 굵게
+    if c["excerpt_source"] == "case_file":
+        st.caption("바탕 기록의 본문을 쓸 수 없어 사례 파일에 적힌 본문 일부를 단어 경계까지 줄여 보입니다.")
+    else:
+        st.caption("바뀐 값이 든 줄입니다. 줄이 길면 값 앞뒤의 문장 경계에서 잘라 '…'로 표시합니다.")
     st.markdown("**검증 결과**")
     st.text(f"원래 보고서: {'통과' if c['original_passed'] else '차단'} / 바꾼 보고서: "
             f"{'차단' if c['blocked'] else '통과'}")
@@ -467,7 +479,7 @@ wafers, crit, results, check, truth = get_data()
 
 st.info("가상 샘플 데이터(실데이터 분포 반영)로 시연합니다")
 if check["match"]:
-    st.success(f"규칙 일치 (지문: {check['current']})")
+    st.success(f"규칙 일치(지문: {check['current']})")
 else:
     st.error(pc.RULE_MISMATCH_MESSAGE)
     st.caption(f"기준 파일 지문: {check['stored']} / 현재 코드 지문: {check['current']}")

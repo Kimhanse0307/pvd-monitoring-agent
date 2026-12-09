@@ -8,6 +8,7 @@ runs/ 의 개수에 따라 결과가 달라지지 않게, 고정된 기록 파�
 """
 import copy
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -33,6 +34,16 @@ BLOCKED_CASE = RUNS / al.BLOCKED_CASE_NAME
 ARCHIVED_CASE = RUNS / "validator_blocked_case_A_dev113355.json"   # 113355 기반 예전 차단 사례(보관)
 OTHER_EVAL = "agent_eval_B9_20000101-000000"       # 목록에 기본 기록이 없을 때 확인용 이름
 BANNED = ("정확도", "성능")
+# 기록 개수 확인용 이름(개발 4, 평가 9, 시연 1). 목록은 파일 이름만 보므로 eval_A1 말고는 빈 요약으로 만든다.
+COUNT_RUN_IDS = (
+    "agent_A_20261209-112336", RUN_113355, "agent_A_20261209-114509", RUN_121937,
+    RUN_EVAL_A1, "agent_eval_A2_20261209-145305", "agent_eval_A3_20261209-145830",
+    "agent_eval_B1_20261209-144815", "agent_eval_B2_20261209-145454", "agent_eval_B3_20261209-150011",
+    "agent_eval_C1_20261209-145021", "agent_eval_C2_20261209-145634", "agent_eval_C3_20261209-150221",
+    "agent_rewrite_demo_A_20261209-154718")
+COUNT_TEXT = "개발 실행 4건 · 평가 실행 9건 · 시연(주입) 1건"
+# 숫자(또는 따옴표로 감싼 숫자) 바로 뒤의 조사. 예: "'0.4776'가 ", "1.623 가 "
+NUMBER_PARTICLE = re.compile(r"\d%?['\"]?\s?(?:이|가|을|를|은|는|과|와|의|이고)(?=[\s.,]|$)")
 
 
 def _summary(run_id):
@@ -64,6 +75,29 @@ def test_default_run_falls_back_to_first(tmp_path):
     runs = al.list_runs(tmp_path)
     assert len(runs) == 1 and al.default_run_index(runs) == 0
     assert al.list_runs(tmp_path / "없는 폴더") == []
+
+
+@pytest.fixture
+def count_runs(fixed_runs):
+    """개발 4 · 평가 9 · 시연 1. 고정 기록(121937·113355·eval_A1)은 진짜 요약, 나머지는 이름만 같은 빈 요약."""
+    for run_id in COUNT_RUN_IDS:
+        p = fixed_runs / f"{run_id}{al.SUMMARY_SUFFIX}"
+        if not p.exists():
+            p.write_text("{}", encoding="utf-8")
+    return fixed_runs
+
+
+def test_run_count_text_separates_three_kinds(count_runs, fixed_runs):
+    runs = al.list_runs(count_runs)
+    assert al.run_count_text(runs) == COUNT_TEXT
+    assert [r["kind"] for r in runs].count(al.RUN_KIND_EVAL) == 9          # 시연 기록을 평가 실행으로 세지 않음
+    assert runs[-1]["run_id"] == "agent_rewrite_demo_A_20261209-154718" and runs[-1]["kind"] == al.RUN_KIND_DEMO
+    assert "rewrite_demo_*" in al.RUN_KIND_HELP and "채점에 넣지 않습니다" in al.RUN_KIND_HELP
+
+
+def test_run_count_text_shows_zero_kinds(tmp_path):
+    (tmp_path / f"{RUN_121937}{al.SUMMARY_SUFFIX}").write_text("{}", encoding="utf-8")
+    assert al.run_count_text(al.list_runs(tmp_path)) == "개발 실행 1건 · 평가 실행 0건 · 시연(주입) 0건"
 
 
 def test_load_run_raises_on_file_being_written(tmp_path):
@@ -182,6 +216,60 @@ def test_try_validator_one_number_changed_is_blocked(run_id):
     assert s == before                      # 기록(판정·used_values·도구 결과)은 그대로
 
 
+EXPECTED_SENTENCE = ("보고서 숫자 0.4776: 도구 결과(used_values)에 같은 값이 없습니다. "
+                     "가장 가까운 값은 0.4544(get_neighbor_trend)입니다.")
+
+
+def test_mismatch_sentence_is_built_from_fields():
+    """설명 칸은 검증기 detail 이 아니라 필드로 만든 문장. 가장 가까운 값은 넷째 자리 반올림, 원래 값은 별도 칸."""
+    s = _summary(RUN_EVAL_A1)
+    text = al.report_view(s)["report_text"].replace("0.3976", "0.4776", 1)
+    raw = vr.validate_report({**al.report_view(s)["report"], "report_text": text}, s["tool_calls"])["mismatches"]
+    rows = al.try_validator(s, text)["mismatches"]
+    assert rows == [{"종류": "report_text 숫자", "보고서 값": "0.4776",
+                     "가장 가까운 도구 값(원래 값)": "0.4544366517163489", "도구": "get_neighbor_trend",
+                     "설명": EXPECTED_SENTENCE}]
+    assert rows[0]["설명"] != raw[0]["detail"] and "report_text 의" not in rows[0]["설명"]
+
+
+SENTENCE_CASES = [
+    ({"kind": "report_number", "text_value": "0.4776", "nearest_tool_value": 0.4544366517163489,
+      "tool": "get_neighbor_trend"}, EXPECTED_SENTENCE),
+    ({"kind": "report_number", "text_value": "12%", "nearest_tool_value": None, "tool": None},
+     "보고서 숫자 12%: 도구 결과(used_values)에 같은 값이 없습니다. 비교할 used_values 값이 없습니다."),
+    ({"kind": "report_number", "text_value": "7", "nearest_tool_value": 6, "tool": "get_neighbor_trend"},
+     "보고서 숫자 7: 도구 결과(used_values)에 같은 값이 없습니다. 가장 가까운 값은 6(get_neighbor_trend)입니다."),
+    ({"kind": "used_value", "text_value": 0.91, "nearest_tool_value": 0.397552873845818, "tool": "get_judgement"},
+     "used_values 값 0.91: get_judgement 결과에 같은 값이 없습니다. 가장 가까운 값은 0.3976입니다."),
+    ({"kind": "used_value", "text_value": 0.5, "nearest_tool_value": None, "tool": "get_equipment_profile"},
+     "used_values 값 0.5: get_equipment_profile 결과에서 비교할 숫자를 찾지 못했습니다"
+     "(호출하지 않았거나 결과에 숫자가 없음)."),
+    ({"kind": "used_value", "text_value": "약 0.4", "nearest_tool_value": None, "tool": "get_judgement"},
+     "used_values 값 약 0.4: 숫자가 아닙니다."),
+    ({"kind": "used_value", "text_value": 0.4, "nearest_tool_value": None, "tool": None},
+     "used_values 값 0.4: 출처 도구가 적혀 있지 않습니다."),
+    ({"kind": "judgement", "text_value": "normal", "nearest_tool_value": "hold_measurement", "tool": "get_judgement"},
+     "보고서 판정 normal: get_judgement 판정(hold_measurement)과 다릅니다."),
+    ({"kind": "judgement", "text_value": "normal", "nearest_tool_value": None, "tool": "get_judgement"},
+     "보고서 판정 normal: get_judgement 결과가 없어 판정을 대조할 수 없습니다."),
+]
+
+
+@pytest.mark.parametrize("m, expected", SENTENCE_CASES)
+def test_mismatch_sentence_has_no_particle_after_number(m, expected):
+    sentence = al.mismatch_sentence(m)
+    assert sentence == expected
+    assert not NUMBER_PARTICLE.search(sentence), sentence
+    assert "'가 " not in sentence and "'이 " not in sentence
+
+
+def test_nearest_text_rounds_to_four_places():
+    assert al.nearest_text(0.4544366517163489) == "0.4544"
+    assert al.nearest_text(0.45445) == "0.4545"                # 반올림(ROUND_HALF_UP)
+    assert al.nearest_text(1.4301) == "1.4301" and al.nearest_text(6.0) == "6.0" and al.nearest_text(17) == "17"
+    assert al.nearest_text("hold_measurement") == "hold_measurement" and al.nearest_text(None) == al.NONE_TEXT
+
+
 def test_try_validator_needs_parsed_report():
     s = _summary(RUN_121937)
     s["report_json"] = None
@@ -201,7 +289,75 @@ def test_blocked_case_view():
     assert [(ch["도구"], ch["도구 결과 필드"]) for ch in c["changes"]] == [("get_judgement", "metrics.thickness.B")]
     assert c["original_passed"] is True and c["blocked"] is True
     assert [m["보고서 값"] for m in c["mismatches"]] == ["0.4776"] and c["fallback"] == vr.FALLBACK_MESSAGE
+    assert [m["설명"] for m in c["mismatches"]] == [EXPECTED_SENTENCE]
     assert al.load_blocked_case(RUNS) == case
+
+
+def _line_with(text, value):
+    i = text.find(value)
+    return text[text.rfind("\n", 0, i) + 1:(text.find("\n", i) + 1 or len(text) + 1) - 1]
+
+
+def test_blocked_case_excerpt_is_whole_line_from_line_start():
+    """바뀐 값이 든 줄을 줄 처음부터 끝까지(200자 줄이라 자르지 않음). 바뀐 값만 굵게."""
+    case = json.loads(BLOCKED_CASE.read_text(encoding="utf-8"))
+    c = al.blocked_case_view(case, RUNS)
+    assert c["excerpt_source"] == "base_run"
+    base = _summary(RUN_EVAL_A1)["report_json"]["report_text"]
+    line = _line_with(base, "0.3976")
+    assert line.startswith("■ 지표별 근거: ") and len(line) <= al.EXCERPT_MAX
+    before, after = c["excerpt_before"], c["excerpt_after"]
+    assert (before["cut_start"], before["cut_end"], after["cut_start"], after["cut_end"]) == (False,) * 4
+    assert al.excerpt_plain(before) == line and before["value"] == "0.3976"
+    assert al.excerpt_plain(after) == line.replace("0.3976", "0.4776", 1) and after["value"] == "0.4776"
+    assert before["before"].startswith("■ 지표별 근거: ") and after["before"].startswith("■ 지표별 근거: ")
+    assert al.excerpt_html(after) == ("<div>" + line.replace("0.3976", "<b>0.4776</b>", 1) + "</div>")
+
+
+def test_line_excerpt_cuts_long_line_at_sentence_boundaries():
+    s0 = "라" * 200 + " 맨 앞 문장입니다."
+    s1, s2, s3, s4 = "가" * 50 + " 첫 문장입니다.", "B 0.4776으로 낮습니다.", "나" * 50 + " 셋째 문장입니다.", "다" * 200 + " 끝."
+    text = "앞줄\n" + " ".join((s0, s1, s2, s3, s4)) + "\n뒷줄"
+    i = text.find("0.4776")
+    ex = al.line_excerpt(text, i, i + 6, max_len=150)
+    assert al.excerpt_plain(ex) == "… " + " ".join((s1, s2, s3)) + " …"       # s0이나 s4를 붙이면 150자를 넘음
+    assert ex["value"] == "0.4776" and ex["cut_start"] is True and ex["cut_end"] is True
+    ex = al.line_excerpt(text, i, i + 6, max_len=40)
+    assert al.excerpt_plain(ex) == "… " + s2 + " …"                             # 소수점은 문장 끝이 아님
+
+
+def test_line_excerpt_cuts_long_sentence_at_spaces():
+    words = [f"단어{k:02d}" for k in range(60)]
+    words[30] = "0.4776으로"
+    text = " ".join(words)
+    i = text.find("0.4776")
+    ex = al.line_excerpt(text, i, i + 6, max_len=60)
+    shown = ex["before"] + ex["value"] + ex["after"]
+    assert ex["cut_start"] and ex["cut_end"] and len(shown) <= 60
+    assert shown.split(" ")[0] in words and shown.split(" ")[-1] in words      # 단어 중간에서 자르지 않음
+    assert "0.4776으로" in shown
+
+
+def test_excerpt_html_escapes_text():
+    text = "a <script>x</script> & B 0.4776 <b>"
+    i = text.find("0.4776")
+    h = al.excerpt_html(al.line_excerpt(text, i, i + 6))
+    assert h == "<div>a &lt;script&gt;x&lt;/script&gt; &amp; B <b>0.4776</b> &lt;b&gt;</div>"
+
+
+def test_blocked_case_excerpt_falls_back_to_case_file(tmp_path):
+    """바탕 기록이 없으면 사례 파일의 본문 일부(글자 수로 자른 창)를 단어 경계까지 줄여 쓴다."""
+    case = json.loads(BLOCKED_CASE.read_text(encoding="utf-8"))
+    c = al.blocked_case_view(case, tmp_path)
+    assert c["excerpt_source"] == "case_file"
+    before = c["excerpt_before"]
+    assert before["before"].startswith("■ 지표별 근거: ") and before["cut_start"] is False   # 창 안의 줄바꿈 다음
+    assert before["cut_end"] is True
+    stored = case["injected_change"]["excerpt_before"]
+    plain = al.excerpt_plain(before)
+    assert plain.endswith(" …") and plain[:-2] in stored                         # 끝은 단어 경계(공백 앞)
+    assert stored.split("\n")[1].startswith(plain[:-2] + " ")
+    assert c["excerpt_after"]["value"] == "0.4776"
 
 
 def test_archived_dev_case_is_kept():
@@ -264,7 +420,7 @@ def test_agent_page_replays_default_run(monkeypatch, fixed_runs):
     joined = "\n".join(texts)
     for needle in (al.REPLAY_NOTICE, al.REPLAY_BADGE, al.LIVE_NOTICE, al.BLOCKED_CASE_NOTICE, al.AGENT_SAMPLE_NOTE,
                    "가상 샘플 데이터", "실행 시각 2026-12-09 14:46:29", "소요 시간 1분 43초", f"실행 ID {RUN_EVAL_A1}",
-                   "get_judgement 판정 (호출 1) hold_measurement", "보고서 판정 hold_measurement",
+                   "get_judgement 판정(호출 1) hold_measurement", "보고서 판정 hold_measurement",
                    "검증 결과: 1차 통과", f"바탕 기록 {RUN_EVAL_A1}"):
         assert needle in joined, needle
     assert not [t for t in texts for w in BANNED if w in t]
@@ -290,6 +446,42 @@ def test_agent_page_try_validator_and_reset(monkeypatch, fixed_runs):
     at.button(key=f"try_reset_btn_{RUN_EVAL_A1}").click().run()
     assert at.text_area(key=text_key).value == original
     assert not any(e.value.startswith("차단") for e in at.error)
+
+
+def _mismatch_tables(at):
+    """불일치 표(열이 MISMATCH_COLUMNS 인 표). AppTest 는 표의 key 를 주지 않아 열로 찾는다. 화면 순서대로."""
+    return [df.value for df in at.dataframe if list(df.value.columns) == list(al.MISMATCH_COLUMNS)]
+
+
+def test_agent_page_counts_and_blocked_case_display(monkeypatch, count_runs):
+    at = _run_agent_page(monkeypatch, count_runs)
+    assert any(c.value == f"{COUNT_TEXT}. {al.RUN_KIND_HELP}" for c in at.caption)
+    for key, value in (("excerpt_before", "0.3976"), ("excerpt_after", "0.4776")):
+        (shown,) = [e.value for e in at.get_by_key(key).html]
+        assert shown.startswith("<div>■ 지표별 근거: ") and f"<b>{value}</b>" in shown
+    (mm,) = _mismatch_tables(at)                     # 기본 기록(eval_A1)은 1차 통과라 차단 사례 표 하나뿐
+    assert list(mm.columns) == list(al.MISMATCH_COLUMNS) and list(mm["설명"]) == [EXPECTED_SENTENCE]
+    assert list(mm["가장 가까운 도구 값(원래 값)"]) == ["0.4544366517163489"]
+
+
+RUN_DEMO = "agent_rewrite_demo_A_20261209-154718"
+
+
+def test_agent_page_attempt_mismatch_sentences(monkeypatch, fixed_runs):
+    """시도별 검증 결과(재작성 루프 시연 기록의 1차 차단)도 필드로 만든 문장을 쓴다."""
+    shutil.copy(RUNS / f"{RUN_DEMO}{al.SUMMARY_SUFFIX}", fixed_runs)
+    at = _run_agent_page(monkeypatch, fixed_runs)
+    at.selectbox(key="agent_run").select(RUN_DEMO).run()
+    assert not at.exception
+    summary = al.load_run(fixed_runs / f"{RUN_DEMO}{al.SUMMARY_SUFFIX}")
+    raw = summary["attempts"][0]["validation"]["mismatches"]
+    expected = [al.mismatch_sentence(m) for m in raw]
+    assert len(raw) >= 1 and summary["attempts"][-1]["validation"]["passed"] is True
+    attempt_tables, blocked_table = _mismatch_tables(at)[:-1], _mismatch_tables(at)[-1]   # 차단 사례 표는 맨 아래
+    assert [list(t["설명"]) for t in attempt_tables] == [expected]
+    assert list(blocked_table["설명"]) == [EXPECTED_SENTENCE]
+    for sentence, m in zip(expected, raw):
+        assert sentence != m["detail"] and not NUMBER_PARTICLE.search(sentence), sentence
 
 
 def test_agent_page_other_run_and_unreadable_file(monkeypatch, fixed_runs):

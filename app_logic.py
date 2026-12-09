@@ -8,8 +8,11 @@
 """
 from __future__ import annotations
 
+import html
 import json
+import re
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import numpy as np
@@ -54,16 +57,16 @@ HOLD_TARGET_CASES = ("borderline", "missing_fail", "measurement_suspect", "repea
 DEMO_BUTTONS = (("기준 초과", "anomaly_edge"), ("경계", "borderline"),
                 ("결측", "missing_fail"), ("측정 오류 의심", "measurement_suspect"))
 
-REAL_LABEL = "실데이터 기준 (Zenodo PVD AlCu, 5,208장)"
+REAL_LABEL = "실데이터 기준(Zenodo PVD AlCu, 5,208장)"
 REAL_TEXT = ("실데이터에서는 자동 이상 판정이 0장이었고, 사람에게 넘긴 건은 경계 보류와 측정 오류 의심이 중심이었습니다. "
              "이 영역은 실데이터로 경보 수와 사람 검토 부담, 검토 대상 구성의 변화를 보여 줍니다.")
 REAL_FOOTNOTE = "정답 라벨이 없는 실데이터에서의 비교입니다."
 WHY_TEXT = {
     "a_only": "정규 가정 한계 안에서는 경보였지만 로그정규 기준으로는 평소 범위 안",
     "both": "기준 근처(경계)이거나 한 점 이탈",
-    "b_only": "웨이퍼 전체 편차는 평범하지만 한 점만 크게 튐 (일반 3σ로는 안 보임)",
+    "b_only": "웨이퍼 전체 편차는 평범하지만 한 점만 크게 튐(일반 3σ로는 안 보임)",
 }
-SAMPLE_LABEL = "규칙 로직 단위 테스트 (가상 샘플 200장, 실데이터 분포 반영)"
+SAMPLE_LABEL = "규칙 로직 단위 테스트(가상 샘플 200장, 실데이터 분포 반영)"
 SAMPLE_TEXT = ("이상(anomaly) 케이스는 시연을 위해 만든 합성 케이스입니다. 이 영역의 수치는 판정 규칙이 설계대로 "
                "작동하는지 확인한 건수이며, 실제 공정에서 이상을 얼마나 잘 찾는지를 뜻하지 않습니다.")
 SCORING_STOPPED = "규칙 불일치로 채점 중단"
@@ -251,16 +254,16 @@ def metric_reason(m: str, r: dict, crit: dict) -> str:
     if d == pc.RULE_MISMATCH:
         return "규칙 불일치로 판정 중단"
     if d == "hold_missing":
-        return f"결측 {r['n_missing']}점 (기준: {pc.JUDGE_MISSING_HOLD}점 이상이면 보류)"
+        return f"결측 {r['n_missing']}점(기준: {pc.JUDGE_MISSING_HOLD}점 이상이면 보류)"
     if d == "hold_measurement":
-        return (f"최대 |z| {_fmt(r['max_abs_z'], 2)} (위치 {r['max_abs_z_position']}) ≥ {pc.JUDGE_Z_OUTLIER:g} 이고, "
+        return (f"최대 |z| {_fmt(r['max_abs_z'], 2)}(위치 {r['max_abs_z_position']}) ≥ {pc.JUDGE_Z_OUTLIER:g}이고, "
                 f"그 점을 뺀 B {_fmt(r['B_without_max'])} < 보류 하한 {_fmt(band['lower'])}")
     if d == "anomaly":
         return f"B {_fmt(r['B'])} > 보류 상한 {_fmt(band['upper'])}"
     if d == "hold_borderline":
-        return f"B {_fmt(r['B'])} 가 보류 구간 [{_fmt(band['lower'])}, {_fmt(band['upper'])}] 안"
+        return f"B {_fmt(r['B'])}, 보류 구간 [{_fmt(band['lower'])}, {_fmt(band['upper'])}] 안"
     text = f"B {_fmt(r['B'])} < 보류 하한 {_fmt(band['lower'])}"
-    return text + (f" ({r['note']})" if r.get("note") else "")
+    return text + (f", {r['note']}" if r.get("note") else "")
 
 
 def human_input(result: dict, values: dict, crit: dict, equipment) -> dict:
@@ -280,7 +283,7 @@ def human_input(result: dict, values: dict, crit: dict, equipment) -> dict:
                             if p["equipment"] == equipment), None)
                 if row:
                     items.append(f"{METRIC_KO[m]}: {equipment} P95 초과 비율 {row['p95_exceed_count']}/{row['n']}장 "
-                                 f"= {row['p95_exceed_ratio']:.1%} (실데이터 equipment_check_final)")
+                                 f"= {row['p95_exceed_ratio']:.1%}, 실데이터 equipment_check_final")
         return {"title": "해당 장비의 P95 초과 비율", "items": items}
     if d == "hold_borderline":
         return {"title": "B값과 보류 구간", "items": [
@@ -308,11 +311,17 @@ def z_table(values: dict, crit: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def decision_ko(decision) -> str:
+    """판정 코드의 한국어 이름(화면 표시용). 모르는 코드는 그대로."""
+    return DECISION_KO.get(decision, str(decision))
+
+
 def threshold_rows(result: dict, crit: dict) -> pd.DataFrame:
     rows = []
     for m in METRICS:
         ft = crit[m]["final_threshold"]
-        rows.append({"지표": METRIC_KO[m], "판정": result[m]["decision"], "B": result[m]["B"],
+        d = result[m]["decision"]
+        rows.append({"지표": METRIC_KO[m], "판정": decision_ko(d), "판정 코드": d, "B": result[m]["B"],
                      "확정 기준(로그 3σ UCL)": ft["ucl"], "보류 하한": ft["hold_band"]["lower"],
                      "보류 상한": ft["hold_band"]["upper"], "사용 점수": result[m]["n_points_used"]})
     return pd.DataFrame(rows)
@@ -330,6 +339,9 @@ RUN_KIND_DEV = "개발 실행"
 RUN_KIND_EVAL = "평가 실행"
 RUN_KIND_DEMO = "시연(주입)"
 RUN_KIND_ORDER = (RUN_KIND_DEV, RUN_KIND_EVAL, RUN_KIND_DEMO)
+RUN_KIND_HELP = (f"{RUN_KIND_EVAL}은 run_eval.py로 실행한 평가 기록(eval_*)입니다. "
+                 f"{RUN_KIND_DEMO}은 scripts/rewrite_live_demo.py가 첫 보고서에 수치 오류를 일부러 넣어 "
+                 "재작성 루프를 보인 기록(rewrite_demo_*)이며, 채점에 넣지 않습니다.")
 DEMO_NOTICE = "시연 기록입니다. 첫 보고서의 수치 오류는 시연 스크립트가 일부러 넣은 것이며 에이전트가 만든 것이 아닙니다."
 REPLAY_BADGE = "기록 재생"
 REPLAY_NOTICE = "이 화면은 로컬에서 실행한 기록을 다시 보여 줍니다. 배포 앱에서 에이전트를 새로 실행하지 않습니다."
@@ -359,7 +371,11 @@ FINDING_KO = {   # 표시용 풀이. 태그와 쓰는 경우는 시스템 프롬
     "none": "해당 없음",
 }
 TOOL_TABLE_COLUMNS = ("순서", "시도", "도구", "고른 이유", "결과 요약")
-MISMATCH_COLUMNS = ("종류", "보고서 값", "가장 가까운 도구 값", "도구", "설명")
+MISMATCH_COLUMNS = ("종류", "보고서 값", "가장 가까운 도구 값(원래 값)", "도구", "설명")
+NEAREST_PLACES = 4             # 설명 문장의 '가장 가까운 값'은 소수 넷째 자리로 반올림(표의 원래 값 칸은 그대로)
+EXCERPT_MAX = 300              # 차단 사례 본문 일부: 바뀐 값이 든 줄이 이보다 길면 문장 경계에서 자른다
+_SENTENCE_END = re.compile(r"[.!?](?=\s|$)")    # 숫자 안의 소수점(0.4776)은 문장 끝이 아님
+_SPACE = re.compile(r"\s")
 
 
 def run_kind(run_id: str) -> str:
@@ -377,6 +393,11 @@ def list_runs(runs_dir=None) -> list[dict]:
     for r in rows:
         r["kind"] = run_kind(r["run_id"])
     return sorted(rows, key=lambda r: (RUN_KIND_ORDER.index(r["kind"]), r["run_id"]))
+
+
+def run_count_text(runs: list[dict]) -> str:
+    """종류별 기록 수: '개발 실행 4건 · 평가 실행 9건 · 시연(주입) 1건'. 0건인 종류도 보인다."""
+    return " · ".join(f"{k} {sum(r['kind'] == k for r in runs)}건" for k in RUN_KIND_ORDER)
 
 
 def run_option_label(run: dict) -> str:
@@ -510,13 +531,53 @@ def tool_call_rows(summary: dict) -> list[dict]:
     return rows
 
 
+def nearest_text(x) -> str:
+    """설명 문장용 '가장 가까운 값': 소수 넷째 자리로 반올림(자릿수가 그 이하면 그대로). 숫자가 아니면 그대로."""
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return _value_text(x)
+    d = Decimal(str(x))
+    if not d.is_finite() or d.as_tuple().exponent >= -NEAREST_PLACES:
+        return str(x)
+    return str(d.quantize(Decimal(1).scaleb(-NEAREST_PLACES), rounding=ROUND_HALF_UP))
+
+
+def _is_number(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def mismatch_sentence(m: dict) -> str:
+    """불일치 설명 문장. 검증기의 detail 문자열을 쓰지 않고 필드(kind, text_value, nearest_tool_value, tool)로
+    새로 만든다. 값 뒤에 조사를 붙이지 않도록 '항목 값: 설명' 형식으로 쓴다."""
+    kind, tool = m.get("kind"), m.get("tool")
+    text, near = _value_text(m.get("text_value")), m.get("nearest_tool_value")
+    if kind == "report_number":
+        head = f"보고서 숫자 {text}: 도구 결과(used_values)에 같은 값이 없습니다."
+        if near is None:
+            return head + " 비교할 used_values 값이 없습니다."
+        return head + f" 가장 가까운 값은 {nearest_text(near)}" + (f"({tool})" if tool else "") + "입니다."
+    if kind == "used_value":
+        head = f"used_values 값 {text}: "
+        if not _is_number(m.get("text_value")):
+            return head + "숫자가 아닙니다."
+        if not tool:
+            return head + "출처 도구가 적혀 있지 않습니다."
+        if near is None:
+            return head + f"{tool} 결과에서 비교할 숫자를 찾지 못했습니다(호출하지 않았거나 결과에 숫자가 없음)."
+        return head + f"{tool} 결과에 같은 값이 없습니다. 가장 가까운 값은 {nearest_text(near)}입니다."
+    if kind == "judgement":
+        if near is None:
+            return f"보고서 판정 {text}: get_judgement 결과가 없어 판정을 대조할 수 없습니다."
+        return f"보고서 판정 {text}: get_judgement 판정({near})과 다릅니다."
+    return f"{_value_text(kind)} {text}: 도구 결과와 맞지 않습니다."
+
+
 def mismatch_rows(mismatches) -> list[dict]:
-    """검증 불일치를 표 행으로: 종류, 보고서 값, 가장 가까운 도구 값, 도구, 설명."""
+    """검증 불일치를 표 행으로: 종류, 보고서 값, 가장 가까운 도구 값(원래 값), 도구, 설명(필드로 만든 문장)."""
     return [{"종류": ra.MISMATCH_KIND_KO.get(m.get("kind"), str(m.get("kind"))),
              "보고서 값": _value_text(m.get("text_value")),
-             "가장 가까운 도구 값": _value_text(m.get("nearest_tool_value")),
-             "도구": _value_text(m.get("tool")), "설명": _value_text(m.get("detail"))}
-            for m in (mismatches or [])]
+             "가장 가까운 도구 값(원래 값)": _value_text(m.get("nearest_tool_value")),
+             "도구": _value_text(m.get("tool")), "설명": mismatch_sentence(m)}
+            for m in (mismatches or []) if isinstance(m, dict)]
 
 
 def attempt_row(a: dict) -> dict:
@@ -575,16 +636,145 @@ def load_blocked_case(runs_dir=None) -> dict | None:
     return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
 
 
-def blocked_case_view(case: dict) -> dict:
-    """차단 시연 사례: 바꾼 값(원래 값 → 바꾼 값)과 차단 결과. 파일에 적힌 내용을 그대로 옮긴다."""
+def _first_space(text: str, a: int, b: int) -> int:
+    m = _SPACE.search(text, a, b)
+    return m.start() if m else -1
+
+
+def _last_space(text: str, a: int, b: int) -> int:
+    found = -1
+    for m in _SPACE.finditer(text, a, b):
+        found = m.start()
+    return found
+
+
+def _sentence_span(text: str, ls: int, le: int, start: int, end: int, max_len: int) -> tuple[int, int]:
+    """줄 [ls, le) 안에서 바뀐 값이 든 문장부터, 길이가 max_len을 넘지 않는 동안 앞뒤 문장을 하나씩 붙인다."""
+    cuts = sorted({ls, le, *(m.end() for m in _SENTENCE_END.finditer(text, ls, le))})
+    k = max(i for i in range(len(cuts) - 1) if cuts[i] <= start)
+
+    def span(lo, hi):
+        a, b = cuts[lo], cuts[hi + 1]
+        while a < b and text[a].isspace():
+            a += 1
+        while b > a and text[b - 1].isspace():
+            b -= 1
+        return a, b
+
+    def fits(lo, hi):
+        a, b = span(lo, hi)
+        return b - a <= max_len
+
+    lo = hi = k
+    last = len(cuts) - 2                        # 마지막 문장 번호
+    while True:
+        grown = False
+        if lo > 0 and fits(lo - 1, hi):
+            lo, grown = lo - 1, True
+        if hi < last and fits(lo, hi + 1):
+            hi, grown = hi + 1, True
+        if not grown:
+            return span(lo, hi)
+
+
+def _word_span(text: str, s: int, e: int, start: int, end: int, max_len: int) -> tuple[int, int]:
+    """한 문장도 max_len보다 길면 바뀐 값 앞뒤로 공백(단어 경계)에서 자른다."""
+    room = max(0, max_len - (end - start)) // 2
+    a, b = max(s, start - room), min(e, end + room)
+    if a > s:
+        j = _first_space(text, a, start)
+        j = j if j >= 0 else _last_space(text, s, a)
+        a = j + 1 if j >= 0 else s
+    if b < e:
+        j = _last_space(text, end, b)
+        j = j if j >= 0 else _first_space(text, b, e)
+        b = j if j >= 0 else e
+    return a, b
+
+
+def line_excerpt(text: str, start: int, end: int, max_len: int = EXCERPT_MAX) -> dict:
+    """text[start:end](바뀐 값)가 든 줄을 줄 처음부터 끝까지. 줄이 max_len보다 길면 값 앞뒤의 문장 경계
+    (마침표·줄바꿈)에서 자르고, 한 문장도 길면 공백에서 자른다. 단어 중간에서 자르지 않는다.
+    반환: before, value, after(이어 붙이면 보이는 본문 일부), cut_start, cut_end(줄 처음·끝에서 잘렸는지)."""
+    ls = text.rfind("\n", 0, start) + 1
+    le = text.find("\n", end)
+    le = len(text) if le < 0 else le
+    s, e = ls, le
+    if e - s > max_len:
+        s, e = _sentence_span(text, ls, le, start, end, max_len)
+    if e - s > max_len:
+        s, e = _word_span(text, s, e, start, end, max_len)
+    return {"before": text[s:start], "value": text[start:end], "after": text[end:e],
+            "cut_start": s > ls, "cut_end": e < le}
+
+
+def excerpt_plain(ex: dict) -> str:
+    return ("… " if ex["cut_start"] else "") + ex["before"] + ex["value"] + ex["after"] + (" …" if ex["cut_end"] else "")
+
+
+def excerpt_html(ex: dict) -> str:
+    """st.html 용. 본문은 모두 HTML 이스케이프하고, 바뀐 값만 <b>로 굵게 한다."""
+    e = html.escape
+    return ("<div>" + ("… " if ex["cut_start"] else "") + e(ex["before"]) + "<b>" + e(ex["value"]) + "</b>"
+            + e(ex["after"]) + (" …" if ex["cut_end"] else "") + "</div>")
+
+
+def _stored_excerpt(stored, value) -> dict | None:
+    """바탕 기록을 읽지 못했을 때: 사례 파일의 본문 일부(글자 수로 자른 창)를 단어 경계까지 줄여 쓴다."""
+    if not isinstance(stored, str) or not value or value not in stored:
+        return None
+    i = stored.find(value)
+    end = i + len(value)
+    ex = line_excerpt(stored, i, end)
+    if not ex["cut_start"] and "\n" not in stored[:i]:          # 창의 처음은 줄 처음인지 알 수 없다
+        j = _first_space(ex["before"], 0, len(ex["before"]))
+        ex["before"], ex["cut_start"] = (ex["before"][j + 1:] if j >= 0 else ""), True
+    if not ex["cut_end"] and "\n" not in stored[end:]:          # 창의 끝도 마찬가지
+        j = _last_space(ex["after"], 0, len(ex["after"]))
+        ex["after"], ex["cut_end"] = (ex["after"][:j] if j >= 0 else ""), True
+    return ex
+
+
+def _base_report_text(case: dict, runs_dir) -> str | None:
+    """사례의 바탕 기록 요약에서 make_blocked_case 가 쓴 보고서 본문(report_json.report_text)."""
+    name = case.get("source_summary") or (f"{case.get('base_run')}{SUMMARY_SUFFIX}" if case.get("base_run") else None)
+    if not name:
+        return None
+    try:
+        summary = load_run(Path(runs_dir or RUNS_DIR) / Path(str(name)).name)
+    except (OSError, ValueError):
+        return None
+    rep = summary.get("report_json")
+    text = rep.get("report_text") if isinstance(rep, dict) else None
+    return text if isinstance(text, str) else report_view(summary)["report_text"] or None
+
+
+def blocked_excerpts(case: dict, runs_dir=None) -> dict:
+    """바꾸기 전·후 본문 일부. 바탕 기록 본문에서 바뀐 값이 든 줄을 다시 잘라 보이고, 바탕 기록을 읽지 못하거나
+    위치가 맞지 않으면 사례 파일의 본문 일부를 단어 경계까지 줄여 쓴다(source 가 'case_file')."""
+    inj = case.get("injected_change") or {}
+    old, new, off = inj.get("original_text_value"), inj.get("injected_text_value"), inj.get("report_text_offset")
+    text = _base_report_text(case, runs_dir)
+    if (isinstance(text, str) and isinstance(old, str) and isinstance(new, str) and isinstance(off, int)
+            and text[off:off + len(old)] == old):
+        after_text = text[:off] + new + text[off + len(old):]
+        return {"before": line_excerpt(text, off, off + len(old)),
+                "after": line_excerpt(after_text, off, off + len(new)), "source": "base_run"}
+    return {"before": _stored_excerpt(inj.get("excerpt_before"), old),
+            "after": _stored_excerpt(inj.get("excerpt_after"), new), "source": "case_file"}
+
+
+def blocked_case_view(case: dict, runs_dir=None) -> dict:
+    """차단 시연 사례: 바꾼 값(원래 값 → 바꾼 값)과 차단 결과. 파일에 적힌 내용을 옮기고, 본문 일부만
+    바탕 기록에서 바뀐 값이 든 줄로 다시 자른다."""
     changes = [{"원래 값 → 바꾼 값": f"{c.get('original_text_value')} → {c.get('written_value')}",
                 "도구": _value_text(c.get("tool")), "호출 순서": _value_text(c.get("call_order")),
                 "도구 결과 필드": _value_text(c.get("field_path")), "도구 값": _value_text(c.get("original_value"))}
                for c in (case.get("changes") or [])]
-    inj = case.get("injected_change") or {}
+    ex = blocked_excerpts(case, runs_dir)
     return {"note": case.get("note"), "base_run": case.get("base_run"), "wafer_id": case.get("wafer_id"),
             "created_at": _time_text(case.get("created_at")), "changes": changes,
-            "excerpt_before": inj.get("excerpt_before"), "excerpt_after": inj.get("excerpt_after"),
+            "excerpt_before": ex["before"], "excerpt_after": ex["after"], "excerpt_source": ex["source"],
             "original_passed": bool((case.get("original_result") or {}).get("passed")),
             "blocked": bool(case.get("blocked")),
             "mismatches": mismatch_rows((case.get("blocked_result") or {}).get("mismatches")),
