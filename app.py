@@ -94,8 +94,7 @@ def page_summary(wafers, crit, results, check, truth):
     st.divider()
     scorecard_sample(wafers, results, truth, check)
     st.divider()
-    st.subheader("영역 C")
-    st.info(al.PENDING_TEXT)
+    scorecard_eval()
 
 
 def scorecard_real(crit):
@@ -141,6 +140,37 @@ def scorecard_sample(wafers, results, truth, check):
     st.caption(f"보류 대상 = {', '.join(al.HOLD_TARGET_CASES)} 케이스. 보류 = hold_borderline, "
                "hold_measurement, hold_missing 중 하나.")
     st.dataframe(ss["per_case"], hide_index=True, width="stretch")
+
+
+def scorecard_eval():
+    st.subheader("영역 C · " + al.EVAL_LABEL)
+    try:
+        scores = al.load_eval_scores()
+    except (OSError, ValueError) as e:
+        st.error(f"채점 파일(runs/{al.EVAL_SCORES_NAME})을 읽지 못했습니다: {e}")
+        return
+    if scores is None:
+        st.info(al.EVAL_MISSING)
+        return
+    st.write(al.EVAL_TEXT)
+    ev = al.eval_scorecard(scores)
+    left, right = st.columns([3, 2])
+    with left:
+        st.markdown("**항목 × 시나리오 (통과 건수/실행 건수)**")
+        st.dataframe(ev["items"], hide_index=True, width="stretch", key="eval_items")
+    with right:
+        st.markdown("**검증기 결과 (건수)**")
+        cols = st.columns(len(al.EVAL_OUTCOME_COLUMNS))
+        for col, name in zip(cols, al.EVAL_OUTCOME_COLUMNS):
+            col.metric(name, f"{ev['outcome_totals'][name]}건")
+        st.dataframe(ev["outcomes"], hide_index=True, width="stretch", key="eval_outcomes")
+    changed = ", ".join(ev["hash_changed"]) if ev["hash_changed"] else "없음"
+    st.caption(f"실행 {ev['n_runs']}회 · 채점 {ev['created_at']} · 평가 대상 동결 {ev['frozen_at']}, "
+               f"평가 전후 바뀐 동결 파일: {changed} · 실행별 내용은 runs/eval_scores.md")
+    if ev["failed_runs"]:
+        with st.expander(f"실패 항목이 있는 실행 ({len(ev['failed_runs'])}회)"):
+            for run_id, items in ev["failed_runs"]:
+                st.text(f"• {run_id}: {items}")
 
 
 # ---------------------------------------------------------------------------

@@ -17,6 +17,7 @@ import pandas as pd
 
 import pvd_core as pc
 import run_agent as ra
+import score_eval as se
 import validate_report as vr
 
 ROOT = Path(__file__).resolve().parent
@@ -55,7 +56,7 @@ DEMO_BUTTONS = (("기준 초과", "anomaly_edge"), ("경계", "borderline"),
 
 REAL_LABEL = "실데이터 기준 (Zenodo PVD AlCu, 5,208장)"
 REAL_TEXT = ("실데이터에서는 자동 이상 판정이 0장이었고, 사람에게 넘긴 건은 경계 보류와 측정 오류 의심이 중심이었습니다. "
-             "이 영역은 자동 경보 성능이 아니라, 경보 수와 사람 검토 부담을 보여 줍니다.")
+             "이 영역은 실데이터로 경보 수와 사람 검토 부담, 검토 대상 구성의 변화를 보여 줍니다.")
 REAL_FOOTNOTE = "정답 라벨이 없는 실데이터에서의 비교입니다."
 WHY_TEXT = {
     "a_only": "정규 가정 한계 안에서는 경보였지만 로그정규 기준으로는 평소 범위 안",
@@ -65,8 +66,12 @@ WHY_TEXT = {
 SAMPLE_LABEL = "규칙 로직 단위 테스트 (가상 샘플 200장, 실데이터 분포 반영)"
 SAMPLE_TEXT = ("이상(anomaly) 케이스는 시연을 위해 만든 합성 케이스입니다. 이 영역의 수치는 판정 규칙이 설계대로 "
                "작동하는지 확인한 건수이며, 실제 공정에서 이상을 얼마나 잘 찾는지를 뜻하지 않습니다.")
-PENDING_TEXT = "보고서 수치 일치율(validate_report), 근거 인용 정확도: 12/11~12/12 연결 예정"
 SCORING_STOPPED = "규칙 불일치로 채점 중단"
+EVAL_SCORES_NAME = "eval_scores.json"     # runs/ 아래. score_eval.py 가 만든다
+EVAL_LABEL = "에이전트 9회 채점(건수)"
+EVAL_TEXT = "가상 샘플 설계 시나리오 9회, 실행 전 고정한 채점표, 건수로 공개"
+EVAL_MISSING = "평가 기록 없음"
+EVAL_OUTCOME_COLUMNS = (ra.OUTCOME_FIRST, "재작성 후 통과", ra.OUTCOME_BLOCKED)   # score_eval.outcome_group 의 묶음
 
 
 # ---------------------------------------------------------------------------
@@ -189,6 +194,47 @@ def sample_scorecard(wafers: pd.DataFrame, results: list, truth: pd.DataFrame, c
 def match_text(k: int, n: int) -> str:
     """영역 B 표기: 비율(%) 대신 건수."""
     return f"{k}/{n}건 일치"
+
+
+def load_eval_scores(path=None) -> dict | None:
+    """영역 C: score_eval.py 가 만든 runs/eval_scores.json. 없으면 None(평가 기록 없음)."""
+    p = Path(path) if path else Path(RUNS_DIR) / EVAL_SCORES_NAME
+    if not p.is_file():
+        return None
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("채점 파일이 JSON 객체가 아님")
+    return data
+
+
+def count_text(c) -> str:
+    """항목 × 시나리오 칸: 통과 건수/실행 건수."""
+    return f"{c.get('passed', 0)}/{c.get('total', 0)}" if isinstance(c, dict) else "-"
+
+
+def eval_scorecard(scores: dict) -> dict:
+    """영역 C: eval_scores.json 을 건수표로 옮긴다(다시 채점하지 않음). 항목 이름은 score_eval.ITEMS 를 쓴다."""
+    check = scores.get("scenario_check") or {}
+    cols = {s: f"{s} ({(check.get(s) or {}).get('eval_wafer') or se.SCENARIO_WAFERS[s]})" for s in se.SCENARIOS}
+    counts = scores.get("counts") or {}
+    items = pd.DataFrame([{"항목": f"{i}. {name}", **{cols[s]: count_text((counts.get(k) or {}).get(s))
+                                                     for s in se.SCENARIOS}}
+                          for i, (k, name) in enumerate(se.ITEMS, 1)])
+    oc = scores.get("validation_outcomes") or {}
+    extra = sorted({g for s in se.SCENARIOS for g in (oc.get(s) or {}) if g not in EVAL_OUTCOME_COLUMNS})
+    outcome_cols = [*EVAL_OUTCOME_COLUMNS, *extra]
+    outcomes = pd.DataFrame([{"시나리오": cols[s], **{g: int((oc.get(s) or {}).get(g, 0)) for g in outcome_cols}}
+                             for s in se.SCENARIOS], columns=["시나리오", *outcome_cols])
+    hc = scores.get("hash_check") or {}
+    changed = sorted({f for v in hc.values() if isinstance(v, dict) for f in (v.get("changed") or [])})
+    return {"items": items, "outcomes": outcomes,
+            "outcome_totals": {g: int(outcomes[g].sum()) for g in outcome_cols},
+            "n_runs": len(scores.get("runs") or []),
+            "created_at": _time_text(scores.get("created_at")),
+            "frozen_at": _time_text((scores.get("frozen") or {}).get("frozen_at")),
+            "hash_changed": changed,
+            "failed_runs": [(r.get("run_id"), ", ".join(r.get("failed_items") or []))
+                            for r in (scores.get("runs_with_failed_items") or [])]}
 
 
 # ---------------------------------------------------------------------------

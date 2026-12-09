@@ -31,7 +31,8 @@ streamlit run app.py
 - 입력은 `samples/sample_wafers_SYNTHETIC.csv`(가상 샘플)와 `outputs/criteria.json`뿐이다. `data/`는 읽지 않는다.
 - 판정은 `pvd_core.judge_with_rule_check`가 `judge_wafer`를 호출해 얻는다. 앱은 판정 로직을 다시 구현하지 않는다.
 - `criteria.json`의 `rule_fingerprint`가 현재 코드의 규칙 지문과 다르면 판정을 중단한다. 이때 모든 웨이퍼는 `hold_rule_mismatch`로 표시하고 가상 샘플 채점도 하지 않는다.
-- 화면 1(판정 요약): 200장 판정 표, 데모 버튼 4개, 성적표(영역 A 실데이터 집계, B 가상 샘플 채점, C 연결 예정).
+- 화면 1(판정 요약): 200장 판정 표, 데모 버튼 4개, 성적표(영역 A 실데이터 집계, B 가상 샘플 채점, C 에이전트 9회 채점 건수).
+  - 영역 C는 `runs/eval_scores.json`(score_eval.py 결과)을 읽어 항목 × 시나리오 건수표와 검증기 결과 건수를 보여 준다. 파일이 없으면 '평가 기록 없음'으로 표시한다.
 - 화면 2(웨이퍼 상세): 판정과 사유, 사람 확인 지점, 사람이 확인할 입력값, 17점 위치별 z값 막대 그래프, 보고서 초안 자리(12/11 연결 예정).
 - 화면 3(에이전트 조사 기록): `runs/`의 실행 기록(`*_summary.json`)을 다시 보여 준다. 에이전트를 새로 실행하지 않는다.
   - 기록 선택: 개발 실행과 평가 실행(eval_*)을 구분한다. 기본 선택은 개발 실행 4회차 `agent_A_20261209-121937`이다.
@@ -51,6 +52,7 @@ streamlit run app.py
 | `app_logic.py` | 앱 표시용 데이터 구성(판정 호출, 요약 표, 성적표, 웨이퍼 상세, 화면 3의 기록 목록·보고서 표시·검증 실행 래퍼). Streamlit에 의존하지 않는다. |
 | `app.py` | Streamlit 화면. |
 | `tests/test_app.py` | 앱 표시 판정과 `judge_wafer` 일치, 규칙 지문, 규칙 불일치 처리를 검증한다. |
+| `tests/test_app_area_c.py` | 화면 1 영역 C 건수표(score_eval 결과로 만든 임시 채점 파일, 파일 없음)와 영역 A 문구를 검증한다. 앱 소스와 세 화면의 표시 글자에 '정확도'·'성능'이 없는지도 검사한다. |
 | `tests/test_app_agent_log.py` | 화면 3을 검증한다. 고정 기록(121937, 113355, 차단 사례)만 임시 폴더에 복사해 쓴다. 검사 내용: 기록 목록 구분, 원문 통과, 숫자 하나를 바꾼 본문 차단, 차단 사례 재현, 화면 동작. |
 | `agent_tools.py` | 에이전트 도구 5개 CLI. `python agent_tools.py <도구이름> [인자] --reason "<고른 이유>"`(`--reason` 필수, 출력 JSON의 `reason`에 그대로 담음), 결과는 UTF-8 JSON 한 개, 오류는 `{"error": ...}`와 종료 코드 1. 가상 샘플 웨이퍼, `criteria.json`, `docs/DOC-0*.md`만 읽는다. get_judgement 출력의 `rules`에는 판정 규칙 상수(측정 오류 의심 \|z\| 기준, 결측 보류 최소 점 수, 측정점 수)를 `pvd_core.CONSTANTS`에서 읽어 넣는다. |
 | `docs/DOC-01.md`~`DOC-05.md` | 근거 문서(요약, 확인할 것). `search_process_docs`가 검색한다. |
