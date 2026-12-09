@@ -350,6 +350,118 @@ def test_run_once_with_fake_process(tmp_path):
     assert Path(cmd[cmd.index("--settings") + 1]) == settings
 
 
+# --- 검증과 재작성 루프 (가짜 프로세스, claude 는 실행하지 않음) ------------------
+BAD_REPORT = {**REPORT, "report_text": "면저항 B 0.95 확인."}                  # 0.95 는 도구 결과에 없음
+FIXED_REPORT = {**REPORT, "used_values": [{"value": 0.91, "tool": "get_judgement"},
+                                          {"value": 4.0, "tool": "get_position_pattern"}],
+                "report_text": "면저항 B 0.91, 측정 오류 의심 기준 |z| 4."}
+PATTERN_OUT = {"tool": "get_position_pattern", "wafer_id": WAFER, "z_outlier_threshold": 4.0}
+
+
+def make_resume_events(report_obj, with_tool=True, init=True):
+    """이어간 세션의 stream-json: 도구 한 번(선택) 더 부르고 REPORT_JSON 을 다시 낸다."""
+    ev = [INIT] if init else []
+    if with_tool:
+        ev += [_assistant(_use("r1", "Bash", f'python agent_tools.py get_position_pattern --wafer {WAFER} '
+                                             f'--reason "검증 지적 확인"'), mid="m9"),
+               _result("r1", json.dumps(PATTERN_OUT, ensure_ascii=False))]
+    blk = report_block(report_obj)
+    return ev + [_assistant(_text("고친 보고서다.\n" + blk), mid="m10"), _final(blk)]
+
+
+class SeqPopen:
+    """호출마다 다음 stream-json 을 내보내는 가짜 프로세스."""
+    calls, payloads = [], []
+
+    def __init__(self, cmd, **kw):
+        SeqPopen.calls.append((cmd, kw))
+        self.stdout = io.BytesIO(SeqPopen.payloads.pop(0))
+        self.stderr = io.BytesIO(b"")
+
+    def wait(self):
+        return 0
+
+    def kill(self):
+        pass
+
+
+def _run_seq(tmp_path, event_lists, isolation=None):
+    SeqPopen.calls = []
+    SeqPopen.payloads = ["".join(to_lines(e, extra=())).encode("utf-8") for e in event_lists]
+    sandbox = tmp_path / "sandbox"
+    _, settings = ra.prepare_sandbox(sandbox)
+    iso = {"cwd": str(sandbox.resolve()), "claude_md_found": []}
+    path, s = ra.run_once(WAFER, "L", claude="FAKE", cwd=sandbox, settings_path=settings, context_isolation=iso,
+                          runs_dir=tmp_path, popen=SeqPopen, now=datetime(2026, 12, 9, 15, 0, 0).astimezone(),
+                          isolation_check=isolation or (lambda: {"claude_md_found": []}))
+    assert json.loads(path.read_text(encoding="utf-8")) == json.loads(json.dumps(s, ensure_ascii=False))
+    return s
+
+
+def test_loop_first_attempt_passes(tmp_path):
+    s = _run_seq(tmp_path, [make_events(report_block())])
+    assert s["validation_outcome"] == "1차 통과" and s["rewrite_count"] == 0
+    assert len(SeqPopen.calls) == 1 and len(s["attempts"]) == 1
+    assert s["final_report"] == REPORT and s["attempts"][0]["validation"] == {"passed": True, "mismatches": []}
+    assert {c["attempt"] for c in s["tool_calls"]} == {1}
+    assert s["attempts"][0]["message"] == ra.USER_MESSAGE.format(wafer=WAFER)
+
+
+def test_loop_rewrite_once_then_passes(tmp_path):
+    s = _run_seq(tmp_path, [make_events(report_block(BAD_REPORT)), make_resume_events(FIXED_REPORT)])
+    assert s["validation_outcome"] == "재작성 후 통과(1회)" and s["rewrite_count"] == 1
+    a1, a2 = s["attempts"]
+    assert a1["report_json"] == BAD_REPORT and a1["validation"]["passed"] is False
+    assert [(m["kind"], m["text_value"]) for m in a1["validation"]["mismatches"]] == [("report_number", "0.95")]
+    # 재작성 요청 메시지: 정해진 문장 + 한국어 불일치 목록
+    assert a2["message"] == ("검증기가 보고서의 수치 불일치를 찾았습니다: [report_text 숫자] 보고서 값 0.95, "
+                             "가장 가까운 도구 값 0.91, 도구 get_judgement. 판정은 바꾸지 말고, 도구 결과에 있는 값으로만 "
+                             "고쳐서 <REPORT_JSON>을 다시 출력하세요. 필요하면 도구를 다시 불러도 됩니다.")
+    # 같은 세션을 이어서, 나머지 옵션은 첫 실행과 똑같이
+    (cmd1, kw1), (cmd2, kw2) = SeqPopen.calls
+    assert cmd2[1:5] == ["-p", a2["message"], "--resume", "sess-1"] and cmd2[5:] == cmd1[3:]
+    assert kw2["cwd"] == kw1["cwd"] and a2["session_id"] == "sess-1"
+    # 재작성 중 도구 호출은 시도 번호와 함께 이어지는 순서로 남고, 검증은 두 시도의 도구 결과를 모두 쓴다
+    assert [(c["order"], c["attempt"]) for c in s["tool_calls"]] == [(1, 1), (2, 1), (3, 1), (4, 1), (5, 2)]
+    assert a2["tool_calls_added"] == [{"order": 5, "tool": "get_position_pattern", "reason": "검증 지적 확인"}]
+    assert a2["validation"] == {"passed": True, "mismatches": []}
+    assert s["final_report"] == FIXED_REPORT and s["report_json"] == FIXED_REPORT
+    raw = (tmp_path / s["raw_jsonl"]).read_text(encoding="utf-8").splitlines()
+    assert a1["jsonl_lines"] == [1, 11] and a2["jsonl_lines"] == [12, len(raw)]          # 한 파일에 이어서
+
+
+def test_loop_blocked_after_two_rewrites(tmp_path):
+    bad2 = {**BAD_REPORT, "report_text": "면저항 B 0.97 확인."}
+    s = _run_seq(tmp_path, [make_events(report_block(BAD_REPORT)), make_resume_events(bad2, with_tool=False),
+                            make_resume_events(bad2, with_tool=False)])
+    assert s["validation_outcome"] == "최종 차단" and s["rewrite_count"] == 2
+    assert len(SeqPopen.calls) == 3                                    # 재작성은 최대 2회
+    assert s["final_report"] == "수치 정합성 검증 실패로 자동 보고서를 중단하고 담당자 검토로 전환"
+    assert s["attempts"][0]["report_json"] == BAD_REPORT               # 원래 보고서와 불일치 목록은 남긴다
+    assert all(a["validation"]["mismatches"] for a in s["attempts"])
+    assert s["rewrite_stopped_reason"] is None
+    assert "보고서 값 0.97" in s["attempts"][2]["message"]
+
+
+def test_loop_stops_without_session_or_on_isolation_failure(tmp_path):
+    no_init = [e for e in make_events(report_block(BAD_REPORT)) if e is not INIT]
+    s = _run_seq(tmp_path / "a", [no_init])
+    assert s["validation_outcome"] == "최종 차단" and len(SeqPopen.calls) == 1
+    assert "세션 ID" in s["rewrite_stopped_reason"]
+    s = _run_seq(tmp_path / "b", [make_events(report_block(BAD_REPORT))],
+                 isolation=lambda: {"claude_md_found": ["X/CLAUDE.md"]})
+    assert s["validation_outcome"] == "최종 차단" and len(SeqPopen.calls) == 1
+    assert "CLAUDE.md" in s["rewrite_stopped_reason"]
+
+
+def test_describe_mismatches_for_parse_failure():
+    v = ra.vr.validate_report(None, [{"tool": "get_judgement", "result": JUDGEMENT_OUT}])
+    assert v["passed"] is False
+    text = ra.describe_mismatches(v["mismatches"], "REPORT_JSON 태그 없음")
+    assert text == ("[REPORT_JSON] 해석 실패(REPORT_JSON 태그 없음) / [판정] 보고서 값 없음, "
+                    "가장 가까운 도구 값 hold_measurement, 도구 get_judgement")
+
+
 def test_main_rejects_bad_ids(capsys):
     assert ra.main(["--wafer", "S0001; rm", "--label", "A"]) == 1
     assert ra.main(["--wafer", "S0001", "--label", "../x"]) == 1

@@ -1,0 +1,17 @@
+{
+  "reason": "9회 평가 전 동결",
+  "frozen_at": "2026-12-09T14:34:05+09:00",
+  "algorithm": "sha256 (줄바꿈 CRLF를 LF로 바꾼 뒤 계산)",
+  "files": {
+    "agent/system_prompt.md": "d6fe8f8cfcc32801ac9cce8cf1d2a6afbdc39ee7d996d0807f173ff7e9a4e484",
+    "agent_tools.py": "1c36769f91d01f45e2ea69fc5ed0a8a694170b9be6af02cdfebe60852e45e9bb",
+    "validate_report.py": "27e80f34ab765a693688363d5fde62df558d212575b78d0d389c6309c371ad8b",
+    "run_agent.py": "ed679e8be97de3cf9b3d18704e7eac92045788b694d9717f24e8c5b284080136",
+    "agent/tool_guard.py": "8117a66294c45399105d42de163323fe5b03626fce60236c5cb821e2ed896004",
+    "docs/DOC-01.md": "82b0a895196a70cf263e13a924af8c61fc498c4e9d410e15b3d0cba12d249282",
+    "docs/DOC-02.md": "dfa5d31cec7551d957f80c106375e0503e8e48beca02b87af7ce04a4ad32a150",
+    "docs/DOC-03.md": "ce8b08b1b799ffbe0170d3c58f629c5eb90fb5c62cdc042f44c512b9247e845c",
+    "docs/DOC-04.md": "722039fd7d9b4e6514e28bb69c14914f8b9e18fc45915a6385ca0d72f3c2e574",
+    "docs/DOC-05.md": "ab7888d47f24571ac56a74d6dbb70bd888e43b00f7df28a618ab4b65eb3d31e9"
+  }
+}

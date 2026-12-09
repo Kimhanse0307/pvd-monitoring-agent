@@ -2,11 +2,18 @@
 
     python run_agent.py --wafer <웨이퍼ID> --label <라벨> [--timeout 초]
 
-- claude 출력(stream-json)을 runs/agent_<라벨>_<YYYYMMDD-HHMMSS>.jsonl 에 받은 그대로 저장한다.
+- claude 출력(stream-json)을 runs/agent_<라벨>_<YYYYMMDD-HHMMSS>.jsonl 에 받은 그대로 저장한다(재작성 시도도 같은 파일에 이어서).
 - 같은 이름의 _summary.json 에 도구 호출, [SELECT_REASON] 줄, REPORT_JSON, 판정 대조, 소요 시간을 정리한다.
 - 실행마다 새 파일을 만든다(배타적 생성). 이전 실행 기록은 지우거나 덮어쓰지 않는다.
 - runs/ 는 outputs/ 와 별도다. 이 스크립트가 읽는 것은 agent/ 의 시스템 프롬프트·훅 스크립트와
   웨이퍼 확인용 에이전트 도구(get_judgement)뿐이다.
+
+검증과 재작성 루프:
+  - REPORT_JSON 을 해석한 뒤 validate_report 로 검사한다(그때까지의 모든 도구 결과와 대조). 통과하면 '1차 통과'.
+  - 실패하면 같은 세션을 --resume <session_id> 로 이어서(허용 도구, 훅, 실행 폴더, 시스템 프롬프트, 권한 모드 같음)
+    불일치 목록을 보내고 REPORT_JSON 을 다시 받는다. 재작성은 최대 MAX_REWRITES 회.
+  - 재작성 후 통과하면 '재작성 후 통과(n회)', 끝까지 실패하면 '최종 차단'이고 최종 보고서 자리에 폴백 문구를 둔다.
+    시도별 REPORT_JSON, 검증 결과, 그 시도에서 부른 도구는 summary 의 attempts 에 남는다.
 
 실행 폴더 격리:
   - claude 는 프로젝트 밖 폴더(~/.pvd_agent_sandbox, 없으면 만듦)에서 실행한다. 프로젝트의 CLAUDE.md,
@@ -39,6 +46,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import validate_report as vr
+
 ROOT = Path(__file__).resolve().parent
 AGENT_DIR = ROOT / "agent"
 SYSTEM_PROMPT_PATH = AGENT_DIR / "system_prompt.md"
@@ -69,6 +78,15 @@ REPORT_RE = re.compile(r"<REPORT_JSON>(.*?)</REPORT_JSON>", re.S)
 FENCE_RE = re.compile(r"^```[A-Za-z]*\s*|\s*```$")
 RESULT_KEYS = ("subtype", "is_error", "num_turns", "duration_ms", "duration_api_ms", "total_cost_usd",
                "permission_denials")
+
+# 재작성 루프
+MAX_REWRITES = 2
+OUTCOME_FIRST = "1차 통과"
+OUTCOME_REWRITE = "재작성 후 통과({n}회)"
+OUTCOME_BLOCKED = "최종 차단"
+REWRITE_MESSAGE = ("검증기가 보고서의 수치 불일치를 찾았습니다: {mismatches}. 판정은 바꾸지 말고, 도구 결과에 있는 값으로만 "
+                   "고쳐서 <REPORT_JSON>을 다시 출력하세요. 필요하면 도구를 다시 불러도 됩니다.")
+MISMATCH_KIND_KO = {"judgement": "판정", "used_value": "used_values 값", "report_number": "report_text 숫자"}
 
 
 class RunError(RuntimeError):
@@ -109,9 +127,10 @@ def find_claude() -> str:
     raise RunError(f"{p} 는 셸 스크립트인데, 그 뒤의 실행 파일({exe})을 찾지 못했다.")
 
 
-def build_command(claude: str, wafer: str, settings_path: Path) -> list[str]:
+def _common_options(settings_path: Path) -> list[str]:
+    """첫 실행과 재작성(세션 이어가기)에 똑같이 붙이는 옵션: 출력 형식, 허용·금지 도구, 권한 모드, 턴 수,
+    시스템 프롬프트, 훅 설정."""
     return [
-        claude, "-p", USER_MESSAGE.format(wafer=wafer),
         "--output-format", "stream-json", "--verbose",
         "--allowedTools", *ALLOWED_TOOL_RULES,
         "--disallowedTools", *DISALLOWED_TOOLS,
@@ -122,6 +141,32 @@ def build_command(claude: str, wafer: str, settings_path: Path) -> list[str]:
         "--settings", str(Path(settings_path).resolve()),
         "--strict-mcp-config",
     ]
+
+
+def build_command(claude: str, wafer: str, settings_path: Path) -> list[str]:
+    return [claude, "-p", USER_MESSAGE.format(wafer=wafer), *_common_options(settings_path)]
+
+
+def build_resume_command(claude: str, session_id: str, message: str, settings_path: Path) -> list[str]:
+    """같은 세션을 이어서 message 를 보낸다(--resume). 나머지 옵션은 첫 실행과 같다."""
+    return [claude, "-p", message, "--resume", session_id, *_common_options(settings_path)]
+
+
+def describe_mismatches(mismatches: list, parse_error: str | None = None) -> str:
+    """검증 불일치를 한국어 한 줄로: [종류] 보고서 값, 가장 가까운 도구 값, 도구."""
+    def v(x):
+        return "없음" if x is None else str(x)
+
+    items = [f"[REPORT_JSON] 해석 실패({parse_error})"] if parse_error else []
+    for m in mismatches:
+        kind = MISMATCH_KIND_KO.get(m.get("kind"), str(m.get("kind")))
+        items.append(f"[{kind}] 보고서 값 {v(m.get('text_value'))}, 가장 가까운 도구 값 "
+                     f"{v(m.get('nearest_tool_value'))}, 도구 {v(m.get('tool'))}")
+    return " / ".join(items)
+
+
+def rewrite_message(validation: dict, parse_error: str | None = None) -> str:
+    return REWRITE_MESSAGE.format(mismatches=describe_mismatches(validation["mismatches"], parse_error))
 
 
 # ---------------------------------------------------------------------------
@@ -382,14 +427,18 @@ def summarize_events(events: list[dict], wafer: str) -> dict:
         "select_reason_text_lines": text_lines,
         **report,
         "judgement_check": judgement_check(calls, report["report_json"], wafer),
-        "checks": {
-            "tool_call_count": len(calls),
-            "first_call_is_get_judgement": bool(calls) and calls[0]["tool"] == "get_judgement",
-            # 모든 호출에 비어 있지 않은 --reason 이 있다
-            "select_reason_before_every_call": bool(calls) and all(c["reason"] for c in calls),
-            "all_commands_allowed": all(c["allowed_command"] for c in calls),
-        },
+        "checks": call_checks(calls),
         "result": None if result_ev is None else {k: result_ev.get(k) for k in RESULT_KEYS},
+    }
+
+
+def call_checks(calls: list[dict]) -> dict:
+    return {
+        "tool_call_count": len(calls),
+        "first_call_is_get_judgement": bool(calls) and calls[0]["tool"] == "get_judgement",
+        # 모든 호출에 비어 있지 않은 --reason 이 있다
+        "select_reason_before_every_call": bool(calls) and all(c["reason"] for c in calls),
+        "all_commands_allowed": all(c["allowed_command"] for c in calls),
     }
 
 
@@ -424,39 +473,112 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run_once(wafer: str, label: str, *, claude: str, cwd: Path, settings_path: Path, context_isolation: dict,
-             runs_dir: Path = RUNS_DIR, timeout: int = DEFAULT_TIMEOUT_SEC, popen=subprocess.Popen,
-             now=None) -> tuple[Path, dict]:
-    started = now or datetime.now().astimezone()
-    jsonl_path, summary_path, fh = open_run_files(runs_dir, label, started)
-    cmd = build_command(claude, wafer, settings_path)
+def run_process(cmd: list[str], cwd: Path, fh, timeout: int, popen=subprocess.Popen) -> dict:
+    """claude 한 번 실행. stdout 을 fh 에 받은 그대로 쓰고 줄 목록·종료 코드·시간 초과·stderr 를 돌려준다."""
     lines, err_chunks, timed_out = [], [], [False]
     t0 = time.monotonic()
+    proc = popen(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                 stderr=subprocess.PIPE, env=_child_env())
+    err_thread = threading.Thread(target=lambda: err_chunks.append(proc.stderr.read()), daemon=True)
+    err_thread.start()
+
+    def _kill():
+        timed_out[0] = True
+        proc.kill()
+
+    timer = threading.Timer(timeout, _kill)
+    timer.daemon = True
+    timer.start()
+    try:
+        for raw in proc.stdout:
+            fh.write(raw)
+            fh.flush()
+            lines.append(raw.decode("utf-8", errors="replace"))
+        exit_code = proc.wait()
+    finally:
+        timer.cancel()
+    err_thread.join(timeout=10)
+    return {"lines": lines, "exit_code": exit_code, "timed_out": timed_out[0],
+            "stderr": b"".join(c for c in err_chunks if c).decode("utf-8", errors="replace"),
+            "duration": time.monotonic() - t0}
+
+
+def _claude_info(claude: str, cmd: list[str], proc: dict) -> dict:
+    return {"path": claude, "args": cmd[1:], "exit_code": proc["exit_code"], "timed_out": proc["timed_out"],
+            "stderr_tail": proc["stderr"][-STDERR_TAIL_CHARS:]}
+
+
+def run_once(wafer: str, label: str, *, claude: str, cwd: Path, settings_path: Path, context_isolation: dict,
+             runs_dir: Path = RUNS_DIR, timeout: int = DEFAULT_TIMEOUT_SEC, popen=subprocess.Popen,
+             now=None, max_rewrites: int = MAX_REWRITES, isolation_check=None) -> tuple[Path, dict]:
+    """첫 실행 + (검증 실패 시) 같은 세션 이어서 재작성 최대 max_rewrites 회. 기록은 jsonl 하나, summary 하나.
+
+    isolation_check: 재작성 전에 실행 폴더 격리를 다시 확인하는 함수(기본: check_context_isolation(cwd, ~/.claude)).
+    """
+    started = now or datetime.now().astimezone()
+    if isolation_check is None:
+        def isolation_check():
+            return check_context_isolation(cwd, HOME_CLAUDE_DIR)
+    jsonl_path, summary_path, fh = open_run_files(runs_dir, label, started)
+    message = USER_MESSAGE.format(wafer=wafer)
+    cmd = build_command(claude, wafer, settings_path)
+    attempts, parts, all_calls = [], [], []
+    session_id, stop_reason, n_lines = None, None, 0
+    t0 = time.monotonic()
     with fh:
-        proc = popen(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                     stderr=subprocess.PIPE, env=_child_env())
-        err_thread = threading.Thread(target=lambda: err_chunks.append(proc.stderr.read()), daemon=True)
-        err_thread.start()
-
-        def _kill():
-            timed_out[0] = True
-            proc.kill()
-
-        timer = threading.Timer(timeout, _kill)
-        timer.daemon = True
-        timer.start()
-        try:
-            for raw in proc.stdout:
-                fh.write(raw)
-                fh.flush()
-                lines.append(raw.decode("utf-8", errors="replace"))
-            exit_code = proc.wait()
-        finally:
-            timer.cancel()
-        err_thread.join(timeout=10)
+        for n in range(1, max_rewrites + 2):
+            proc = run_process(cmd, cwd, fh, timeout, popen)
+            part = summarize_lines(proc["lines"], wafer)
+            parts.append((cmd, proc, part))
+            added = []
+            for c in part["tool_calls"]:                  # 호출 순서는 시도 전체에 이어서 매긴다
+                c["order"] = len(all_calls) + 1
+                c["attempt"] = n
+                all_calls.append(c)
+                added.append({"order": c["order"], "tool": c["tool"], "reason": c["reason"]})
+            report = part["report_json"]
+            validation = vr.validate_report(report, all_calls)       # 그때까지의 모든 도구 결과와 대조
+            session_id = (part["session"] or {}).get("session_id") or session_id
+            attempts.append({
+                "attempt": n,
+                "kind": "first" if n == 1 else "rewrite",
+                "message": message,
+                "session_id": session_id,
+                "claude": _claude_info(claude, cmd, proc),
+                "duration_sec": round(proc["duration"], 3),
+                "jsonl_lines": [n_lines + 1, n_lines + len(proc["lines"])],
+                "report_json": report,
+                "report_raw": part["report_raw"],
+                "report_parse_error": part["report_parse_error"],
+                "validation": validation,
+                "tool_calls_added": added,
+                "result": part["result"],
+            })
+            n_lines += len(proc["lines"])
+            if validation["passed"] or n > max_rewrites:
+                break
+            # 같은 세션을 이어갈 수 없으면 멈춘다(최종 차단)
+            if not session_id:
+                stop_reason = "세션 ID 를 받지 못해 이어서 보낼 수 없음"
+            elif proc["timed_out"]:
+                stop_reason = "시간 초과로 끝난 시도라 이어서 보내지 않음"
+            else:
+                found = isolation_check()["claude_md_found"]
+                if found:
+                    stop_reason = "재작성 전 격리 검사에서 CLAUDE.md 발견: " + ", ".join(found)
+            if stop_reason:
+                break
+            message = rewrite_message(validation, part["report_parse_error"])
+            cmd = build_resume_command(claude, session_id, message, settings_path)
     duration = time.monotonic() - t0
-    stderr = b"".join(c for c in err_chunks if c).decode("utf-8", errors="replace")
 
+    last_cmd, last_proc, last_part = parts[-1]
+    last = attempts[-1]
+    if last["validation"]["passed"]:
+        outcome = OUTCOME_FIRST if len(attempts) == 1 else OUTCOME_REWRITE.format(n=len(attempts) - 1)
+        final_report = last["report_json"]
+    else:
+        outcome, final_report = OUTCOME_BLOCKED, vr.FALLBACK_MESSAGE
     summary = {
         "run_at": started.isoformat(timespec="seconds"),
         "label": label,
@@ -464,10 +586,25 @@ def run_once(wafer: str, label: str, *, claude: str, cwd: Path, settings_path: P
         "duration_sec": round(duration, 3),
         "raw_jsonl": jsonl_path.name,
         "context_isolation": context_isolation,
-        "claude": {"path": claude, "args": cmd[1:], "exit_code": exit_code, "timed_out": timed_out[0],
-                   "stderr_tail": stderr[-STDERR_TAIL_CHARS:]},
+        "claude": _claude_info(claude, last_cmd, last_proc),          # 마지막 시도 (시도별은 attempts)
         "system_prompt_sha256": _sha256(SYSTEM_PROMPT_PATH),
-        **summarize_lines(lines, wafer),
+        "session": parts[0][2]["session"],
+        "tool_calls": all_calls,
+        "select_reasons": select_reasons_from_calls(all_calls),
+        "select_reason_text_lines": [x for _, _, p in parts for x in p["select_reason_text_lines"]],
+        # 마지막 시도의 REPORT_JSON (검증에 실패했으면 final_report 는 폴백 문구)
+        "report_json": last["report_json"],
+        "report_raw": last["report_raw"],
+        "report_parse_error": last["report_parse_error"],
+        "judgement_check": judgement_check(all_calls, last["report_json"], wafer),
+        "checks": call_checks(all_calls),
+        "result": last_part["result"],
+        "unparsed_lines": sum(p["unparsed_lines"] for _, _, p in parts),
+        "validation_outcome": outcome,
+        "rewrite_count": len(attempts) - 1,
+        "rewrite_stopped_reason": stop_reason,
+        "final_report": final_report,
+        "attempts": attempts,
     }
     with open(summary_path, "x", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
@@ -475,27 +612,34 @@ def run_once(wafer: str, label: str, *, claude: str, cwd: Path, settings_path: P
     return summary_path, summary
 
 
+def execute(wafer: str, label: str, timeout: int = DEFAULT_TIMEOUT_SEC, runs_dir: Path | None = None
+            ) -> tuple[Path, dict]:
+    """실행 준비(인자 확인, 실행 폴더, 중계 파일 확인, 격리 검사) 후 run_once. 실패하면 RunError.
+    run_agent.main 과 run_eval.py 가 같은 함수로 실행한다."""
+    for name, v in (("wafer", wafer), ("label", label)):
+        if not ID_RE.fullmatch(v):
+            raise RunError(f"--{name} 는 영문·숫자·_·- 만 쓸 수 있다: {v!r}")
+    for p in (SYSTEM_PROMPT_PATH, GUARD_SCRIPT_PATH, AGENT_TOOLS_PATH):
+        if not p.is_file():
+            raise RunError(f"파일이 없다: {p}")
+    claude = find_claude()
+    _, settings_path = prepare_sandbox(SANDBOX_DIR)
+    check_relay(SANDBOX_DIR, wafer)
+    isolation = check_context_isolation(SANDBOX_DIR, HOME_CLAUDE_DIR)   # 실행 직전 검사
+    print(f"context_isolation: {json.dumps(isolation, ensure_ascii=False)}")
+    ensure_isolated(isolation)
+    return run_once(wafer, label, claude=claude, cwd=SANDBOX_DIR, settings_path=settings_path,
+                    context_isolation=isolation, timeout=timeout, runs_dir=runs_dir or RUNS_DIR)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="claude 에이전트로 웨이퍼 판정 조사 보고서 초안을 만든다.")
     ap.add_argument("--wafer", required=True, help="웨이퍼 ID")
     ap.add_argument("--label", required=True, help="기록 파일 이름에 붙일 라벨 (영문·숫자·_·-)")
-    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SEC, help="초 (기본 %(default)s)")
+    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SEC, help="시도당 초 (기본 %(default)s)")
     a = ap.parse_args(argv)
     try:
-        for name, v in (("wafer", a.wafer), ("label", a.label)):
-            if not ID_RE.fullmatch(v):
-                raise RunError(f"--{name} 는 영문·숫자·_·- 만 쓸 수 있다: {v!r}")
-        for p in (SYSTEM_PROMPT_PATH, GUARD_SCRIPT_PATH, AGENT_TOOLS_PATH):
-            if not p.is_file():
-                raise RunError(f"파일이 없다: {p}")
-        claude = find_claude()
-        _, settings_path = prepare_sandbox(SANDBOX_DIR)
-        check_relay(SANDBOX_DIR, a.wafer)
-        isolation = check_context_isolation(SANDBOX_DIR, HOME_CLAUDE_DIR)   # 실행 직전 검사
-        print(f"context_isolation: {json.dumps(isolation, ensure_ascii=False)}")
-        ensure_isolated(isolation)
-        summary_path, s = run_once(a.wafer, a.label, claude=claude, cwd=SANDBOX_DIR, settings_path=settings_path,
-                                   context_isolation=isolation, timeout=a.timeout)
+        summary_path, s = execute(a.wafer, a.label, a.timeout)
     except RunError as e:
         print(f"오류: {e}", file=sys.stderr)
         return 1
@@ -507,6 +651,8 @@ def main(argv=None) -> int:
     print(f"REPORT_JSON 해석 {'성공' if s['report_json'] is not None else '실패: ' + str(s['report_parse_error'])}")
     print(f"판정 대조: get_judgement={jc['get_judgement']} / REPORT_JSON={jc['report_json']} "
           f"/ judgement_unchanged={jc['judgement_unchanged']}")
+    print(f"검증: {s['validation_outcome']} (재작성 {s['rewrite_count']}회"
+          + (f", 멈춘 이유: {s['rewrite_stopped_reason']}" if s["rewrite_stopped_reason"] else "") + ")")
     return 0 if s["claude"]["exit_code"] == 0 and not s["claude"]["timed_out"] else 1
 
 

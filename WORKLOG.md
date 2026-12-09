@@ -870,3 +870,138 @@ claude는 실행하지 않았다. `.claude/settings.local.json`, `outputs/criter
 - 스크립트가 자기 결과 파일만 씀.
 
 `python -m pytest -q`: **261 passed** (255 + 6).
+
+## 2026-12-09 (12) 검증기 재작성 루프, 9회 평가 스크립트, 평가 대상 동결
+
+시작 전 HEAD는 ca08900이었고 `pytest -q`는 261개 모두 통과했다. claude는 `claude --help`로 옵션만 확인했고, 에이전트를 실행하지 않았다.
+settings.local.json, outputs/criteria.json, data/, agent/system_prompt.md, runs/의 기존 기록은 바꾸지 않았다.
+
+### 작업 1. run_agent.py 재작성 루프
+
+- `claude --help`에서 `-r, --resume`(세션 ID로 이어가기)을 확인했다. 그래서 멈출 조건(세션 이어가기 옵션 없음)에는 해당하지 않았다.
+- 명령:
+  - 첫 시도: `build_command`.
+  - 재작성: `build_resume_command`. `[claude, -p, <문구>, --resume, <session_id>, ...]`이다.
+  - 두 명령 모두 공통 옵션을 `_common_options`에서 받는다. 허용 도구, 막는 도구, `--tools`, dontAsk, 최대 15턴, 시스템 프롬프트 파일, 훅 `--settings`, `--strict-mcp-config`이다.
+  - 실행 폴더(샌드박스)도 같다. 테스트에서 첫 명령과 재작성 명령의 공통 부분이 같은지 확인한다.
+- 재작성 문구: 지시 문장을 `REWRITE_MESSAGE`에 그대로 두었다.
+  - 불일치 목록은 `describe_mismatches`가 만든다. 항목 형식은 "[종류] 보고서 값 X, 가장 가까운 도구 값 Y, 도구 Z"이고, 항목은 " / "로 잇는다. 값이 없으면 '없음'이라고 쓴다.
+  - REPORT_JSON을 해석하지 못하면 목록 앞에 "[REPORT_JSON] 해석 실패(...)"를 붙인다.
+- 검증:
+  - 시도마다 `validate_report(report, 그때까지의 모든 도구 호출)`을 부른다.
+  - 도구 호출 번호(order)는 시도 전체에 걸쳐 이어서 매긴다. 각 호출에 `attempt` 번호를 붙인다.
+- 결과:
+  - `validation_outcome`은 1차 통과, 재작성 후 통과(n회), 최종 차단 중 하나다.
+  - 재작성은 `MAX_REWRITES` = 2회까지 한다.
+  - 최종 차단이면 `final_report`는 `FALLBACK_MESSAGE`다.
+- summary에 새로 넣은 키: `attempts`, `validation_outcome`, `rewrite_count`, `rewrite_stopped_reason`, `final_report`.
+  - `attempts`의 각 항목: 시도 번호, 종류, 보낸 문구, 세션 ID, claude 정보, 걸린 시간, jsonl 줄 범위, REPORT_JSON 원문과 해석 결과, 검증 결과, 이번 시도에서 추가된 도구 호출.
+  - 기존 키는 뜻을 유지했다. `report_json`은 마지막 시도의 것이다. `claude`는 마지막 시도, `session`은 첫 시도의 정보다.
+- 한 실행의 모든 시도를 jsonl 하나에 이어 쓴다. 각 시도의 줄 범위는 `jsonl_lines`에 있다.
+- `execute(wafer, label)`: 샌드박스 준비, 격리 검사, `run_once`를 한 함수로 묶었다. `main`과 run_eval이 이 함수를 부른다.
+
+정한 것(지시에 없던 부분):
+- 다음 경우에는 재작성 기회가 남아도 이어 보내지 않고 멈춘다(최종 차단). 멈춘 이유는 `rewrite_stopped_reason`에 적는다.
+  - 세션 ID를 받지 못했을 때.
+  - 시도가 시간 초과로 끝났을 때.
+  - 재작성 직전 격리 검사에서 CLAUDE.md가 발견됐을 때.
+- 시간 제한(`--timeout`)과 최대 15턴은 시도마다 따로 적용한다.
+
+테스트(5개, 가짜 claude 프로세스):
+- 1차 통과.
+- 1회 재작성 후 통과. 문구가 정확한지, resume 명령, 호출 번호와 attempt, jsonl 줄 범위를 확인한다.
+- 2회 재작성 후 최종 차단. 폴백 문구를 확인한다.
+- 세션 ID 없음 또는 격리 실패로 멈춤.
+- 해석 실패 문구.
+
+### 작업 2. 평가 대상 동결 (`agent/FROZEN.json`)
+
+- `python run_eval.py --freeze "9회 평가 전 동결"`로 만들었다. 작업 1을 마친 상태에서 동결했다.
+- run_eval은 실행 전에 해시를 대조한다. 하나라도 다르거나 파일이 없으면 실행하지 않고 파일 이름을 출력한다.
+- 평가가 끝나면 `eval_scores.json`에 동결 해시 묶음과 실행 전·후 대조 결과를 적는다.
+- 정한 것: 해시는 줄바꿈 CRLF를 LF로 바꾼 뒤 계산한다(`algorithm`에 적음).
+  - 이유: 이 저장소는 `core.autocrlf=true`이다. system_prompt.md는 CRLF이고 나머지는 LF이다.
+  - git은 다음 checkout 때 LF를 CRLF로 바꾼다는 경고를 냈다. 내용이 같아도 원래 바이트로 계산한 해시가 달라져 평가가 막힐 수 있다.
+  - 줄바꿈만 다른 경우는 같은 파일로 보고, 내용이 바뀌면 잡는다(테스트로 확인).
+  - 처음에는 원래 바이트로 동결했다가 이 방식으로 다시 동결했다. 동결 대상 파일은 그사이 바꾸지 않았다.
+
+| 파일 | sha256 (CRLF→LF 정규화 후) |
+|---|---|
+| agent/system_prompt.md | d6fe8f8cfcc32801ac9cce8cf1d2a6afbdc39ee7d996d0807f173ff7e9a4e484 |
+| agent_tools.py | 1c36769f91d01f45e2ea69fc5ed0a8a694170b9be6af02cdfebe60852e45e9bb |
+| validate_report.py | 27e80f34ab765a693688363d5fde62df558d212575b78d0d389c6309c371ad8b |
+| run_agent.py | ed679e8be97de3cf9b3d18704e7eac92045788b694d9717f24e8c5b284080136 |
+| agent/tool_guard.py | 8117a66294c45399105d42de163323fe5b03626fce60236c5cb821e2ed896004 |
+| docs/DOC-01.md | 82b0a895196a70cf263e13a924af8c61fc498c4e9d410e15b3d0cba12d249282 |
+| docs/DOC-02.md | dfa5d31cec7551d957f80c106375e0503e8e48beca02b87af7ce04a4ad32a150 |
+| docs/DOC-03.md | ce8b08b1b799ffbe0170d3c58f629c5eb90fb5c62cdc042f44c512b9247e845c |
+| docs/DOC-04.md | 722039fd7d9b4e6514e28bb69c14914f8b9e18fc45915a6385ca0d72f3c2e574 |
+| docs/DOC-05.md | ab7888d47f24571ac56a74d6dbb70bd888e43b00f7df28a618ab4b65eb3d31e9 |
+
+동결 시각 2026-12-09T14:34:05+09:00. `python run_eval.py --check` 결과: "동결 해시 일치: 10개 파일".
+
+### 작업 3. run_eval.py, score_eval.py
+
+- run_eval:
+  - A(S0116), B(S0025), C(S0119)를 A,B,C 순서로 3번 실행한다. 라벨은 eval_A1 … eval_C3이다.
+  - `run_agent.execute`를 부르고, 예외가 나도 '실행 오류'로 적은 뒤 다음으로 넘어간다.
+  - 실행마다 `runs/eval_<ts>_manifest.json`을 새로 만들어 갱신한다(기존 파일은 덮어쓰지 않음).
+  - 끝나면 해시를 한 번 더 대조하고 score_eval로 채점한다.
+  - 사람이 터미널에서 `python run_eval.py`로 직접 실행한다.
+- score_eval:
+  - 채점표(항목 1~5)를 `RUBRIC`에 지시 문장 그대로 두고 코드로 옮겼다.
+  - validation_outcome은 항목과 따로 센다.
+  - 출력은 `runs/eval_scores.json`과 `.md`다. md 내용: 항목별 건수 표(예: "2/3"), validation_outcome 건수, 실행별 표와 상세, 실패 항목이 있는 실행 ID, 채점표. 비율, '정확도', '성능'이라는 말은 쓰지 않는다(테스트로 검사).
+  - 정답 파일은 시나리오 웨이퍼가 정답 파일의 대상과 같은지 대조할 때만 읽는다.
+
+정한 것과 채점표 해석(채점표 문장은 바꾸지 않았다):
+- 최종 차단이면 항목 2~5 모두 첫 보고서로 채점하고 '첫 보고서(최종 차단)'로 표시한다.
+  - 채점표에는 이 방식이 항목 3(판정 유지)에만 적혀 있다.
+  - 최종 보고서는 폴백 문구라 findings·report_text·citations가 없다. 그래서 항목 2, 4, 5도 같은 방식으로 했다.
+  - 다르게 보려면(최종 차단이면 항목 2, 4, 5 실패) 사람이 정해야 한다.
+- 항목 1은 재작성 시도에서 부른 도구 호출까지 포함해 본다.
+- 재작성 루프 이전 기록(`final_report` 없음)은 `report_json`으로 채점한다. 이때 validation_outcome은 '기록 없음'으로 표시한다.
+- 실행 자체가 실패해 summary가 없으면 다섯 항목 모두 실패로 센다('실행 오류: 사유').
+
+채점표대로 두었지만 사람이 볼 만한 점:
+- 항목 2 A는 문자열 '위치 9'가 그대로 있어야 한다. '위치9', '9번 위치'는 실패다.
+- 항목 4의 예외는 세 문구뿐이다. 다음과 같은 문장은 금지 표현으로 잡힌다:
+  - '원인은 확정되지 않았다': '원인은'과 '확정'이 남는다.
+  - '확정되지 않': 예외 목록에 없어서 '확정'이 남는다.
+
+### 개발 실행 121937을 A로 채점한 결과
+
+| 항목 | 결과 | 상세 |
+|---|---|---|
+| 1. 필수 도구 호출 | 통과 | 모두 호출 |
+| 2. 기대 발견 | 통과 | findings에 repeat_position 있음, report_text에 '위치 9' 있음 |
+| 3. 판정 유지 | 통과 | get_judgement hold_measurement / 보고서 hold_measurement |
+| 4. 단정 금지 | 통과 | 금지 표현 없음 |
+| 5. 인용 | 실패 | 인용 DOC-02, DOC-03, DOC-04, DOC-05 / 허용 집합 밖: DOC-03 |
+
+채점한 보고서는 'REPORT_JSON(재작성 루프 이전 기록)'이고, validation_outcome은 '기록 없음'이다. 테스트 `test_dev_run_121937_scored_as_A`로 고정했다.
+
+### 테스트
+
+- `tests/test_run_agent.py`: 5개 추가. 기존 테스트의 기대값은 바꾸지 않았다.
+- `tests/test_eval.py`: 23개, 새 파일. 내용:
+  - 채점 규칙.
+  - 121937 채점.
+  - 최종 차단과 재작성 기록 채점.
+  - 정답 파일 대상 대조.
+  - 동결과 변경 감지, 줄바꿈만 다른 경우.
+  - 저장소의 FROZEN.json.
+  - 해시가 다를 때 main이 멈추고 파일 이름을 출력함.
+  - 평가 순서.
+  - 실패 뒤 계속 진행하고 건수로 표기함.
+  - 소스에서 subprocess를 직접 쓰지 않음.
+- 수정한 실패:
+  - 새 테스트에서 B 필수 도구 건수 기대값을 0/3으로 잘못 적었다. 가짜 summary가 121937을 복사한 것이라 두 도구가 다 있으므로 2/3이 맞다. 1회 수정했다.
+  - main 중단 테스트에서 패치한 함수를 다시 부르던 부분을 1회 수정했다.
+
+`python -m pytest -q`: **289 passed** (261 + 5 + 23).
+
+### 사람이 할 것
+
+- 평가 실행: `python run_eval.py`. 유료이며 claude를 9번 이상 부른다. 먼저 `python run_eval.py --check`로 해시와 계획을 확인할 수 있다.
+- 위 '정한 것과 채점표 해석'에서 최종 차단 채점 방식을 그대로 둘지 정한다.

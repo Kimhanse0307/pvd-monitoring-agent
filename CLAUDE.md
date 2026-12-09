@@ -22,6 +22,9 @@ streamlit run app.py                         # 데모 앱 (가상 샘플 + crite
 python agent_tools.py get_neighbor_trend --wafer S0119 --n 5 --reason "이웃 추이 확인"   # 에이전트 도구 (UTF-8 JSON 한 개 출력, --reason 필수)
 python run_agent.py --wafer <ID> --label <라벨>                  # 에이전트 실행 (claude CLI, 유료). 기록은 runs/
 python scripts/sensitivity_training_outliers.py   # 보고용 민감도 분석 (학습 구간 hold_measurement 제외 후 기준 재계산). 채택 기준은 바꾸지 않음
+python run_eval.py --check                       # 동결 해시 확인과 9회 평가 계획만 출력 (claude 실행 안 함)
+python run_eval.py                               # 9회 평가 (사람이 직접 실행, 유료). 끝나면 score_eval로 채점
+python score_eval.py [--manifest runs/eval_<ts>_manifest.json]   # 채점만 다시 (기본: 가장 최근 manifest)
 ```
 
 Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="utf-8"`, CMD는 `set PYTHONIOENCODING=utf-8`을 설정한다.
@@ -45,13 +48,18 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - 앱은 `app.py`(화면)와 `app_logic.py`(표·성적표 구성, Streamlit 비의존)로 나뉜다. 판정은 `pvd_core.judge_with_rule_check`만 호출하고, '사람 검토 대상'은 `needs_human_review`로 정한다(`triage`, `alert_comparison`도 같은 함수). `criteria.json`의 `rule_fingerprint`는 `profile_data.py`가 기록한다.
 - `agent_tools.py`는 에이전트 도구 5개(get_judgement, get_neighbor_trend, get_equipment_profile, get_position_pattern, search_process_docs)의 CLI다. 읽는 파일은 모듈 상단 상수의 세 가지(가상 샘플 웨이퍼 CSV, `criteria.json`, `docs/DOC-0*.md`)뿐이고 `_allowed`로 막는다. 판정은 `judge_with_rule_check` 결과만 쓴다. get_judgement의 `rules`는 판정 규칙 상수(JUDGE_Z_OUTLIER, JUDGE_MISSING_HOLD, N_POINTS)를 `pc.CONSTANTS`에서 그대로 읽는다(도구 코드에 숫자를 새로 쓰지 않는다). 모든 도구는 `--reason`(고른 이유)이 필수이고 출력 JSON의 `reason`에 그대로 담는다. 소스에 정답 파일 이름을 쓰지 않으며, `tests/test_agent_tools.py`가 실행 중 차단으로 이를 검증한다.
 - `docs/DOC-0*.md`는 근거 문서다. 본문에 숫자를 넣지 않는다(테스트로 검사).
-- `validate_report.py`의 `validate_report(report, tool_calls)`는 REPORT_JSON의 판정·used_values·report_text 숫자를 도구 결과와 대조한다. 규칙은 고정된 명세이며 결과를 보고 넓히거나 좁히지 않는다. 도구 결과에서 에이전트가 넘긴 값이 다시 실린 필드(`ECHO_FIELDS_*`: 최상위 reason, query·k·query_bigrams, matched_bigrams, 되돌려 준 인자)는 대조하지 않고, 도구 문자열의 H1~H4와 16진수 해시도 가린다. 목록 번호 예외는 없다(시스템 프롬프트에서 금지). 허용 상수는 17, 95와 도구에 넘긴 n뿐이다. 판정 규칙 상수 3, 4는 get_judgement의 `rules` 등 도구 결과에서 used_values로 가져와야 한다. 폴백 문구는 상수 `FALLBACK_MESSAGE`로만 있고, 재작성 루프는 아직 없다. `scripts/make_blocked_case.py`는 원본이 검증을 통과한 가장 최근 시나리오 A 기록(`base_run`)으로 의도적 차단 시연 사례 `runs/validator_blocked_case_A.json`을 만들고, 통과한 기록이 없으면 멈춘다. `scripts/validate_dev_runs.py`는 `runs/agent_A_*_summary.json`을 모두 찾아(실행 ID를 고정하지 않음) 검증 결과를 `runs/validator_dev_runs_A.json`에 저장한다.
+- `validate_report.py`의 `validate_report(report, tool_calls)`는 REPORT_JSON의 판정·used_values·report_text 숫자를 도구 결과와 대조한다. 규칙은 고정된 명세이며 결과를 보고 넓히거나 좁히지 않는다. 도구 결과에서 에이전트가 넘긴 값이 다시 실린 필드(`ECHO_FIELDS_*`: 최상위 reason, query·k·query_bigrams, matched_bigrams, 되돌려 준 인자)는 대조하지 않고, 도구 문자열의 H1~H4와 16진수 해시도 가린다. 목록 번호 예외는 없다(시스템 프롬프트에서 금지). 허용 상수는 17, 95와 도구에 넘긴 n뿐이다. 판정 규칙 상수 3, 4는 get_judgement의 `rules` 등 도구 결과에서 used_values로 가져와야 한다. 폴백 문구는 상수 `FALLBACK_MESSAGE`이고, 재작성 루프(`run_agent.run_once`)가 최종 차단 때 보고서 대신 쓴다. `scripts/make_blocked_case.py`는 원본이 검증을 통과한 가장 최근 시나리오 A 기록(`base_run`)으로 의도적 차단 시연 사례 `runs/validator_blocked_case_A.json`을 만들고, 통과한 기록이 없으면 멈춘다. `scripts/validate_dev_runs.py`는 `runs/agent_A_*_summary.json`을 모두 찾아(실행 ID를 고정하지 않음) 검증 결과를 `runs/validator_dev_runs_A.json`에 저장한다.
 - `run_agent.py`는 claude CLI로 에이전트를 실행한다(시스템 프롬프트 `agent/system_prompt.md`, 최대 15턴, dontAsk).
   - 실행 폴더는 프로젝트 밖 `~/.pvd_agent_sandbox`다. 그 폴더의 중계 파일 `agent_tools.py`가 프로젝트의 `agent_tools.py`를 runpy로 실행한다. agent_tools는 데이터 경로를 자기 파일 위치로 찾는다.
   - 실행 직전에 그 폴더부터 드라이브 루트까지와 `~/.claude/`에서 CLAUDE.md(CLAUDE.local.md, .claude/CLAUDE.md 포함)를 찾는다. 하나라도 있으면 실행하지 않는다(summary의 `context_isolation`).
   - 허용 명령은 `python agent_tools.py <도구>`뿐이다. `agent/tool_guard.py` 훅이 나머지를 실행 전에 막는다. 훅 설정은 run_agent가 실행 폴더에 exec 형식(python 실행 파일과 훅 스크립트의 절대 경로)으로 만들어 `--settings`로 붙인다.
   - summary의 `select_reasons`는 각 호출의 `--reason`으로 만들고, `batch_id`(assistant 메시지 ID)로 한 메시지에서 한꺼번에 부른 호출을 표시한다.
   - 실행마다 `runs/`에 새 jsonl·summary를 만들고 기존 기록은 덮어쓰지 않는다. 요약 파서는 순수 함수이고 `tests/test_run_agent.py`가 가짜 stream-json으로 검증한다. 시스템 프롬프트에는 시나리오·정답·기대 결과를 넣지 않는다.
+  - 재작성 루프: REPORT_JSON을 `validate_report`로 대조하고(그때까지의 모든 도구 호출 기준), 실패하면 같은 세션을 `--resume <session_id>`와 같은 옵션으로 이어 고정 문구 `REWRITE_MESSAGE`를 보낸다. 최대 `MAX_REWRITES`(2)회. 결과는 summary의 `validation_outcome`(1차 통과 / 재작성 후 통과(n회) / 최종 차단), `attempts`, `final_report`(최종 차단이면 `FALLBACK_MESSAGE`)이고, tool_calls에는 `attempt` 번호가 붙는다. 한 실행의 모든 시도는 jsonl 하나에 이어 쓴다.
+  - `execute(wafer, label)`가 샌드박스 준비·격리 검사·`run_once`를 묶은 실행 함수이고, `main`과 `run_eval.py`가 이것을 부른다.
+- 9회 평가: `run_eval.py`가 A(S0116), B(S0025), C(S0119)를 A,B,C 순서로 3번(라벨 eval_A1 …) `run_agent.execute`로 실행하고, 실패해도 다음으로 넘어간다. 실행마다 `runs/eval_<ts>_manifest.json`을 갱신하고 끝나면 `score_eval.py`로 채점한다.
+  - 동결: `agent/FROZEN.json`에 평가 대상 10개 파일(`run_eval.FROZEN_FILES`)의 sha256(CRLF→LF 정규화 후)이 있다. 하나라도 다르면 run_eval은 실행하지 않고 파일 이름을 출력한다. 동결 뒤 이 파일을 바꾸면 `python run_eval.py --freeze "<사유>"`로 다시 동결하고 2차 평가로 돌린다.
+  - `score_eval.py`의 채점 규칙(`RUBRIC`, 항목 1~5)은 고정 명세다. 결과를 보고 바꾸지 않고, 다른 판단이 필요해 보이면 WORKLOG에 적는다. 출력(`runs/eval_scores.json`·`.md`)은 건수로만 쓰고 비율·'정확도'·'성능'이라는 말을 쓰지 않는다. 정답 파일(`samples/sample_truth_SYNTHETIC.csv`)은 시나리오 웨이퍼 대조에만 읽는다.
 
 ## 지킬 규칙
 

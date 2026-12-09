@@ -49,7 +49,7 @@ streamlit run app.py
 | `agent_tools.py` | 에이전트 도구 5개 CLI. `python agent_tools.py <도구이름> [인자] --reason "<고른 이유>"`(`--reason` 필수, 출력 JSON의 `reason`에 그대로 담음), 결과는 UTF-8 JSON 한 개, 오류는 `{"error": ...}`와 종료 코드 1. 가상 샘플 웨이퍼, `criteria.json`, `docs/DOC-0*.md`만 읽는다. get_judgement 출력의 `rules`에는 판정 규칙 상수(측정 오류 의심 \|z\| 기준, 결측 보류 최소 점 수, 측정점 수)를 `pvd_core.CONSTANTS`에서 읽어 넣는다. |
 | `docs/DOC-01.md`~`DOC-05.md` | 근거 문서(요약, 확인할 것). `search_process_docs`가 검색한다. |
 | `tests/test_agent_tools.py` | 정답 파일 차단 상태에서 도구 실행, 문서에 숫자 없음, 이웃 추이 값 대조, JSON 출력을 검증한다. |
-| `run_agent.py` | 에이전트 실행기. `python run_agent.py --wafer <ID> --label <라벨>`. claude CLI를 `-p`, stream-json으로 프로젝트 밖 폴더(`~/.pvd_agent_sandbox`)에서 띄운다. 원본을 `runs/agent_<라벨>_<YYYYMMDD-HHMMSS>.jsonl`, 요약을 같은 이름의 `_summary.json`으로 새로 만든다(덮어쓰지 않음). 실행 직전에 그 폴더부터 드라이브 루트까지와 `~/.claude/`에 CLAUDE.md가 있는지 검사해 `context_isolation`에 적고, 있으면 실행하지 않는다. |
+| `run_agent.py` | 에이전트 실행기. `python run_agent.py --wafer <ID> --label <라벨>`. claude CLI를 `-p`, stream-json으로 프로젝트 밖 폴더(`~/.pvd_agent_sandbox`)에서 띄운다. 원본을 `runs/agent_<라벨>_<YYYYMMDD-HHMMSS>.jsonl`, 요약을 같은 이름의 `_summary.json`으로 새로 만든다(덮어쓰지 않음). 실행 직전에 그 폴더부터 드라이브 루트까지와 `~/.claude/`에 CLAUDE.md가 있는지 검사해 `context_isolation`에 적고, 있으면 실행하지 않는다. 보고서가 검증기를 통과하지 못하면 같은 세션을 이어(`--resume`) 최대 2회 다시 쓰게 하고, 결과를 `validation_outcome`(1차 통과 / 재작성 후 통과(n회) / 최종 차단)과 `attempts`에 적는다. 최종 차단이면 `final_report`는 폴백 문구다. |
 | `agent/system_prompt.md` | 에이전트 시스템 프롬프트. 시나리오·정답·기대 결과는 넣지 않는다(테스트로 검사). |
 | `agent/tool_guard.py` | 에이전트 실행에만 붙는 PreToolUse 훅. `python agent_tools.py <도구>` 외의 명령과 도구를 실행 전에 막는다. 훅 설정은 run_agent가 실행 폴더에 절대 경로로 만들어 `--settings`로 붙인다. |
 | `tests/test_run_agent.py` | 직접 만든 stream-json 예시로 요약 파서(도구 호출, `[SELECT_REASON]`, REPORT_JSON, 판정 대조), 새 파일 생성, 명령 옵션, 훅, 중계 파일(직접 실행과 같은 결과, 허용 파일만 읽음), CLAUDE.md 검사를 검증한다. claude는 실행하지 않는다. |
@@ -57,7 +57,13 @@ streamlit run app.py
 | `scripts/make_blocked_case.py` | 원본 보고서가 검증을 통과한 가장 최근 시나리오 A 실행(`base_run`)의 숫자 하나를 일부러 바꿔 검증기 차단을 보이는 시연 사례(`runs/validator_blocked_case_A.json`)를 만든다. 통과한 실행이 없으면 멈춘다. |
 | `scripts/validate_dev_runs.py` | `runs/agent_A_*_summary.json`(시나리오 A 개발 실행 기록)을 모두 찾아 현재 검증기를 돌린 결과를 `runs/validator_dev_runs_A.json`에 저장한다. |
 | `tests/test_validate_report.py` | 검증 규칙(판정 변경, 없는 숫자, 반올림, %, 식별자, 위치 번호, n 값, 대조에서 빼는 필드)과 차단 사례·개발 실행 검증 스크립트를 검증한다. |
+| `run_eval.py` | 9회 평가 실행기. A(S0116)·B(S0025)·C(S0119)를 A,B,C 순서로 3번 실행하고(라벨 eval_A1 …), 실패해도 다음으로 넘어간 뒤 `score_eval.py`로 채점한다. 사람이 터미널에서 `python run_eval.py`로 직접 실행한다. `--check`는 동결 해시 확인과 계획 출력만 한다. |
+| `score_eval.py` | 고정 채점 규칙(항목 1~5)으로 9회 실행을 채점해 `runs/eval_scores.json`·`.md`에 건수로 기록한다. 검증 결과(`validation_outcome`)는 따로 센다. |
+| `agent/FROZEN.json` | 평가 대상 10개 파일(시스템 프롬프트, 도구, 검증기, 실행기, 훅, 근거 문서 5개)의 sha256과 동결 시각·사유. 해시가 하나라도 다르면 `run_eval.py`는 실행하지 않는다. |
+| `tests/test_eval.py` | 채점 규칙(개발 실행 121937 채점 포함), 동결·변경 감지, 평가 순서, 실패 뒤 계속 진행, 건수 표기를 가짜 실행 함수로 검증한다. claude는 실행하지 않는다. |
 | `runs/` | 에이전트 실행 기록. `outputs/`와 별도다. |
+
+동결 뒤 `agent/FROZEN.json`에 적힌 파일을 바꾸면 그 전 평가 결과는 쓸 수 없고, `python run_eval.py --freeze "<사유>"`로 다시 동결해 2차 평가를 돌려야 한다.
 
 ## 데이터 형식 메모
 
