@@ -1190,3 +1190,94 @@ settings.local.json, outputs/criteria.json, data/, agent/system_prompt.md, runs/
 - 열 이름으로 찾도록 1회 고쳤다(앱 코드는 그대로).
 
 `python -m pytest -q`: **347 passed** (새 테스트 11개 포함).
+
+## 2026-12-09 (16) 차단 사례 eval_A1 기반, 화면 3 기본 선택, 재작성 루프 시연 스크립트
+
+시작 전 상태:
+- 변경 없음. `run_eval.py --check`로 동결 해시 일치(10개)를 확인했다.
+- `pytest -q`: 347 passed.
+
+바꾸지 않은 것:
+- 동결 대상 파일, settings.local.json, criteria.json, data/.
+- runs/의 기존 기록. 예외는 지시대로 이름만 바꾼 차단 사례 하나다.
+- claude는 실행하지 않았다.
+
+### 작업 1. 차단 사례를 eval_A1 기반으로 (`scripts/make_blocked_case.py`)
+
+- `--base <실행 ID>` 옵션을 추가했다. `runs/<실행 ID>_summary.json`을 바탕으로 쓴다.
+  - `--base`가 없으면 예전처럼 원본이 통과한 가장 최근 라벨 A 실행을 고르고, 예전 note를 쓴다.
+  - `--base`로 만들면 note는 `base_note()`로 정한다. 예: agent_eval_A1_… → "의도적으로 만든 시연 사례, 기반: 9회 평가 A 첫 실행". 평가 실행이 아니면 실행 ID를 그대로 적는다.
+- 정한 것: 바꾼 사본이 검증에서 차단되지 않으면 이제 파일을 만들지 않고 멈춘다(`build`).
+  - `--base`가 없는 경우에도 같다.
+  - 예전에는 차단 여부와 무관하게 파일을 썼다.
+- 예전 파일 보관: `git mv runs/validator_blocked_case_A.json runs/validator_blocked_case_A_dev113355.json`. 이름만 바꿨다(git 100% rename, 내용 그대로).
+- `python scripts/make_blocked_case.py --base agent_eval_A1_20261209-144629` 결과:
+  - 원본 보고서: 통과(불일치 0건).
+  - 바꾼 값: report_text의 0.3976 → 0.4776.
+    - 원래 값: 0.397552873845818.
+    - 도구: get_judgement, 호출 1번.
+    - 필드 경로: metrics.thickness.B.
+  - 차단 결과: 불일치 1건. report_text 숫자 '0.4776', 가장 가까운 도구 값 0.4544366517163489(get_neighbor_trend).
+
+### 작업 2. 화면 3 기본 선택
+
+- `app_logic.DEFAULT_RUN_ID`를 `agent_eval_A1_20261209-144629`로 바꿨다. 다른 동작은 그대로다.
+- 관련 테스트(`tests/test_app_agent_log.py`):
+  - 고정 기록에 eval_A1 요약과 보관한 113355 사례를 더했다.
+  - 기본 선택, 머리글 값(14:46:29, 1분 43초, 1차 통과), [검증]·[원래대로] 동작을 eval_A1 기준으로 고쳤다.
+  - 차단 사례 테스트를 새 파일(eval_A1 기반) 값으로 고쳤다.
+  - 보관 사례도 지금 검증기로 재현되는지 확인한다.
+- `tests/test_app_area_c.py`의 화면 3용 고정 기록에도 eval_A1 요약을 더했다.
+
+### 작업 3. 재작성 루프 시연 (`scripts/rewrite_live_demo.py`)
+
+- 사람이 `python scripts/rewrite_live_demo.py`로 실행한다. 대상은 S0116, 라벨은 rewrite_demo_A이고, claude를 부르므로 유료다.
+- 동작:
+  1. 동결 해시를 확인한다. 다르면 실행하지 않는다.
+  2. `run_agent.execute`를 그대로 부른다. 실행 폴더, 격리 검사, 훅, 재작성 루프가 평소와 같다.
+     - 이 프로세스 안에서만 run_agent가 쓰는 검증기 자리(`run_agent.vr`)를 `FirstReportInjector`로 감싼다. 끝나면(오류가 나도) 되돌린다.
+     - `FirstReportInjector`는 첫 `validate_report` 호출 직전에만 report_text의 실수 하나(used_values 값과 맞는 숫자)를 바꾼다. 바꿀 값은 `make_blocked_case.pick_injection`이 고른다(+0.08, 예: 0.3976 → 0.4776).
+     - 그 뒤 검증과 재작성 요청은 run_agent 그대로다.
+  3. 동결 해시를 다시 확인한다.
+  4. 새 summary에 다음을 더해 다시 저장한다. 이 실행이 만든 파일이다.
+     - `note`: "검증기 재작성 루프 시연. 첫 보고서의 오류는 스크립트가 일부러 넣은 것이며 에이전트가 만든 것이 아님. 9회 평가에 포함하지 않음"
+     - `injected`: 바꾼 값, 원래 값(보고서 표기와 도구 값), 도구, 호출 순서, 필드 경로, 본문 위치, 바꾸기 전 원본 보고서의 검증 결과.
+     - `frozen_hash_check`: 실행 전·후 바뀐 동결 파일.
+- 주입할 숫자가 없으면 `injected.applied=false`와 사유를 적는다. 이때 루프는 평소대로 돈다.
+- 기록 위치:
+  - attempts[0].report_json에는 주입된 본문이 들어간다.
+  - 에이전트가 실제로 낸 원문은 jsonl에 그대로 남는다(attempts[0].jsonl_lines 범위).
+- 사람이 알아 둘 점: 재작성 요청 문구는 "보고서 값 0.4776 …"이다. 에이전트 쪽 세션에는 자기가 쓴 0.3976이 남아 있으므로, 에이전트가 이 차이를 언급할 수 있다. 시연 결과를 볼 때 이 점을 감안한다.
+- 9회 평가와 분리:
+  - `score_eval.score_manifest`는 라벨 `rewrite_demo*`(또는 요약 이름 `agent_rewrite_demo*`) 항목을 채점에서 빼고 `excluded_runs`에 사유와 함께 적는다. md에는 뺀 기록이 있을 때만 '채점에서 뺀 기록' 절을 붙인다.
+  - 화면 1 영역 C는 이 채점 결과를 그대로 읽으므로 세지 않는다.
+  - 이미 커밋한 `runs/eval_scores.*`는 다시 만들지 않았다. 평가 매니페스트에는 시연 기록이 없다.
+- 화면 3:
+  - 목록에 '시연(주입)'으로 따로 표시한다. 순서는 개발 실행, 평가 실행, 시연(주입)이다.
+  - 시연 기록을 고르면 머리글에 안내 문구, 기록의 note, 주입 내용(0.3976 → 0.4776, 도구, 시도)을 보인다.
+
+### 테스트
+
+- `tests/test_rewrite_live_demo.py` 10개. claude 실행부(Popen)만 가짜로 바꾸고 진짜 `run_once`를 쓴다.
+  - 주입 → 1차 차단(불일치 report_text 숫자 0.4776) → 같은 세션 재작성(--resume, 요청 문구에 '보고서 값 0.4776') → 통과.
+    - '재작성 후 통과(1회)', jsonl 원문에는 0.3976.
+    - injected·note·동결 확인 필드가 맞고, 저장 파일과 같음.
+    - 끝나면 검증기 자리 복구.
+  - 첫 검증에서만 주입, 오류가 나도 복구.
+  - 주입할 숫자가 없을 때 기록.
+  - 실행 전 해시가 다르면 실행 안 함. 실행 중 바뀐 파일은 after_run에 기록.
+  - 라벨 접두어 일치, score_eval 제외와 md 절, 영역 C n_runs 0.
+  - 화면 3 '시연(주입)' 분류와 머리글.
+  - 소스에 subprocess·정답 파일 없음.
+- `tests/test_validate_report.py` 7개 추가:
+  - base_note.
+  - `--base` 사용과 `--base` 없을 때 예전 동작.
+  - 없는 기록·잘못된 ID·원본 불통과면 거부.
+  - 차단 안 되면 거부.
+  - 저장소 차단 사례가 eval_A1로 다시 만들면 그대로 나옴(만든 시각 제외). 보관 사례 확인.
+- `tests/test_app_agent_log.py`: 작업 2에 맞게 고쳤고, eval_A1 검증기 직접 해 보기와 보관 사례 재현을 더했다(4개 늘어남).
+- 수정한 실패:
+  - 시연 테스트에서 에이전트 원문을 `report_raw`에서 찾았다. `report_raw`는 해석에 실패했을 때만 채워진다.
+  - jsonl 원문에서 찾도록 1회 고쳤다(스크립트 코드는 그대로).
+
+`python -m pytest -q`: **368 passed** (347 + 21). 작업 뒤 `run_eval.py --check`: 동결 해시 일치.

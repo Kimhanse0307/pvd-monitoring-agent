@@ -30,6 +30,14 @@ SUMMARY_SUFFIX = "_summary.json"
 
 SCENARIOS = ("A", "B", "C")
 SCENARIO_WAFERS = {"A": "S0116", "B": "S0025", "C": "S0119"}
+DEMO_LABEL_PREFIX = "rewrite_demo"   # scripts/rewrite_live_demo.py 기록(오류를 일부러 주입). 채점에 넣지 않는다
+EXCLUDED_DEMO_REASON = "재작성 루프 시연 기록(오류를 스크립트가 일부러 넣음)이라 채점에서 뺌"
+
+
+def is_demo_entry(entry: dict) -> bool:
+    """매니페스트 항목이 재작성 루프 시연 기록인지(라벨 또는 요약 파일 이름으로)."""
+    return str(entry.get("label") or "").startswith(DEMO_LABEL_PREFIX) or \
+        str(entry.get("summary") or "").startswith("agent_" + DEMO_LABEL_PREFIX)
 
 # ---------------------------------------------------------------------------
 # 채점표 (실행 전에 고정. 바꾸지 않는다)
@@ -197,8 +205,11 @@ def run_id(summary_name: str | None, label: str) -> str:
 
 
 def score_manifest(manifest: dict, runs_dir: Path, targets: dict, manifest_name: str = "") -> dict:
-    runs = []
+    runs, excluded = [], []
     for e in manifest["runs"]:
+        if is_demo_entry(e):                         # 시연 기록은 세지 않는다
+            excluded.append({"run_id": run_id(e.get("summary"), e.get("label") or ""), "reason": EXCLUDED_DEMO_REASON})
+            continue
         sc = e["scenario"]
         name = e.get("summary")
         path = runs_dir / name if name else None
@@ -228,6 +239,7 @@ def score_manifest(manifest: dict, runs_dir: Path, targets: dict, manifest_name:
         "runs": runs,
         "counts": counts,
         "validation_outcomes": outcomes,
+        "excluded_runs": excluded,
         "runs_with_failed_items": [
             {"run_id": r["run_id"], "failed_items": [name for k, name in ITEMS if not r["items"][k]["passed"]]}
             for r in runs if not all(r["items"][k]["passed"] for k, _ in ITEMS)],
@@ -275,6 +287,8 @@ def write_md(res: dict, path: Path) -> None:
         L += [f"  - {name}: {_mark(r['items'][k]['passed'])} ({r['items'][k]['detail']})" for k, name in ITEMS]
     L += ["", "## 실패 항목이 있는 실행 ID", ""]
     L += [f"- {x['run_id']}: {', '.join(x['failed_items'])}" for x in res["runs_with_failed_items"]] or ["- 없음"]
+    if res.get("excluded_runs"):
+        L += ["", "## 채점에서 뺀 기록", ""] + [f"- {x['run_id']}: {x['reason']}" for x in res["excluded_runs"]]
     L += ["", "## 채점표 (실행 전 고정)", ""] + [f"- {v}" for v in RUBRIC.values()] + [""]
     path.write_text("\n".join(L), encoding="utf-8")
 

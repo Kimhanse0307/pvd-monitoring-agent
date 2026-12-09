@@ -35,7 +35,8 @@ streamlit run app.py
   - 영역 C는 `runs/eval_scores.json`(score_eval.py 결과)을 읽어 항목 × 시나리오 건수표와 검증기 결과 건수를 보여 준다. 파일이 없으면 '평가 기록 없음'으로 표시한다.
 - 화면 2(웨이퍼 상세): 판정과 사유, 사람 확인 지점, 사람이 확인할 입력값, 17점 위치별 z값 막대 그래프, 보고서 초안 자리(12/11 연결 예정).
 - 화면 3(에이전트 조사 기록): `runs/`의 실행 기록(`*_summary.json`)을 다시 보여 준다. 에이전트를 새로 실행하지 않는다.
-  - 기록 선택: 개발 실행과 평가 실행(eval_*)을 구분한다. 기본 선택은 개발 실행 4회차 `agent_A_20261209-121937`이다.
+  - 기록 선택: 개발 실행, 평가 실행(eval_*), 시연(주입, rewrite_demo_*)을 구분한다. 기본 선택은 9회 평가 A 첫 실행 `agent_eval_A1_20261209-144629`이다.
+  - 시연(주입) 기록은 머리글에 기록의 note와 주입 내용(원래 값 → 바꾼 값)을 함께 보인다.
   - 표시 내용: '기록 재생' 표시와 실행 시각·소요 시간·실행 ID, 도구 호출 표(펼치면 원본 JSON), 최종 보고서(get_judgement 판정과 나란히), 검증 결과와 시도별 불일치.
   - '검증기 직접 해 보기': 보고서 본문을 고쳐 이 기록의 도구 결과로 `validate_report`를 지금 실행한다.
   - 차단 시연 사례: `runs/validator_blocked_case_A.json`의 바꾼 값과 차단 결과를 보여 준다.
@@ -62,11 +63,13 @@ streamlit run app.py
 | `agent/tool_guard.py` | 에이전트 실행에만 붙는 PreToolUse 훅. `python agent_tools.py <도구>` 외의 명령과 도구를 실행 전에 막는다. 훅 설정은 run_agent가 실행 폴더에 절대 경로로 만들어 `--settings`로 붙인다. |
 | `tests/test_run_agent.py` | 직접 만든 stream-json 예시로 요약 파서(도구 호출, `[SELECT_REASON]`, REPORT_JSON, 판정 대조), 새 파일 생성, 명령 옵션, 훅, 중계 파일(직접 실행과 같은 결과, 허용 파일만 읽음), CLAUDE.md 검사를 검증한다. claude는 실행하지 않는다. |
 | `validate_report.py` | 보고서 수치 정합성 검증. 판정 일치, used_values가 도구 결과 숫자와 일치, report_text 숫자가 used_values와 일치(식별자·'위치 N'·허용 상수 17과 95·도구에 넘긴 n 제외)하는지 본다. 판정 규칙 상수 3, 4는 허용 상수가 아니라 get_judgement의 `rules` 등 도구 결과에서 가져와야 한다. 도구 결과 중 에이전트가 넘긴 값이 다시 실린 필드(--reason, 검색어와 그 2글자 조각, 되돌려 준 인자)와 H1~H4, 16진수 해시는 대조 대상이 아니다. |
-| `scripts/make_blocked_case.py` | 원본 보고서가 검증을 통과한 가장 최근 시나리오 A 실행(`base_run`)의 숫자 하나를 일부러 바꿔 검증기 차단을 보이는 시연 사례(`runs/validator_blocked_case_A.json`)를 만든다. 통과한 실행이 없으면 멈춘다. |
+| `scripts/make_blocked_case.py` | 검증기 차단을 보이는 시연 사례(`runs/validator_blocked_case_A.json`)를 만든다. 바탕 실행(`base_run`)의 보고서 숫자 하나를 일부러 바꾼다. 원본이 통과하지 않거나 바꾼 사본이 차단되지 않으면 멈춘다. 바탕 실행 고르기: `--base <실행 ID>`가 있으면 그 실행, 없으면 원본이 통과한 가장 최근 라벨 A 실행. 지금 파일은 `--base agent_eval_A1_20261209-144629`로 만들었다. 예전 113355 기반 사례는 `runs/validator_blocked_case_A_dev113355.json`에 보관했다. |
+| `scripts/rewrite_live_demo.py` | 재작성 루프 실제 동작 시연(사람이 실행, 유료): `python scripts/rewrite_live_demo.py`. 대상은 S0116, 라벨은 `rewrite_demo_A`. `run_agent.execute`를 그대로 쓰되, 첫 REPORT_JSON을 검증하기 직전에만 본문의 실수 하나를 바꿔 넣는다(이 프로세스 안에서 run_agent의 검증기 자리만 감쌈, 동결 파일은 그대로). summary에 `note`, `injected`(바꾼 값·원래 값·도구·필드), 실행 전후 동결 해시 확인을 적는다. 9회 평가 채점과 화면 1 영역 C에는 세지 않는다. |
+| `tests/test_rewrite_live_demo.py` | claude 실행부만 가짜로 바꾸고 진짜 재작성 루프로 시연 흐름을 검증한다: 주입 → 1차 차단 → 재작성 통과. 기록 필드, 동결 해시 확인, 채점·화면 분리도 본다. |
 | `scripts/validate_dev_runs.py` | `runs/agent_A_*_summary.json`(시나리오 A 개발 실행 기록)을 모두 찾아 현재 검증기를 돌린 결과를 `runs/validator_dev_runs_A.json`에 저장한다. |
 | `tests/test_validate_report.py` | 검증 규칙(판정 변경, 없는 숫자, 반올림, %, 식별자, 위치 번호, n 값, 대조에서 빼는 필드)과 차단 사례·개발 실행 검증 스크립트를 검증한다. |
 | `run_eval.py` | 9회 평가 실행기. A(S0116)·B(S0025)·C(S0119)를 A,B,C 순서로 3번 실행하고(라벨 eval_A1 …), 실패해도 다음으로 넘어간 뒤 `score_eval.py`로 채점한다. 사람이 터미널에서 `python run_eval.py`로 직접 실행한다. `--check`는 동결 해시 확인과 계획 출력만 한다. |
-| `score_eval.py` | 고정 채점 규칙(항목 1~5)으로 9회 실행을 채점해 `runs/eval_scores.json`·`.md`에 건수로 기록한다. 검증 결과(`validation_outcome`)는 따로 센다. |
+| `score_eval.py` | 고정 채점 규칙(항목 1~5)으로 9회 실행을 채점해 `runs/eval_scores.json`·`.md`에 건수로 기록한다. 검증 결과(`validation_outcome`)는 따로 센다. 재작성 루프 시연 기록(라벨 `rewrite_demo*`)은 세지 않고 `excluded_runs`에 적는다. |
 | `agent/FROZEN.json` | 평가 대상 10개 파일(시스템 프롬프트, 도구, 검증기, 실행기, 훅, 근거 문서 5개)의 sha256과 동결 시각·사유. 해시가 하나라도 다르면 `run_eval.py`는 실행하지 않는다. |
 | `tests/test_eval.py` | 채점 규칙(개발 실행 121937 채점 포함), 동결·변경 감지, 평가 순서, 실패 뒤 계속 진행, 건수 표기를 가짜 실행 함수로 검증한다. claude는 실행하지 않는다. |
 | `runs/` | 에이전트 실행 기록. `outputs/`와 별도다. |

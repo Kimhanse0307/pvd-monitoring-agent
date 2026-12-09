@@ -1,7 +1,10 @@
 """화면 3(에이전트 조사 기록) 로직과 화면 검증.
 
-runs/ 의 개수나 평가 진행 상황에 따라 결과가 달라지지 않게, 고정된 기록 파일(개발 실행 121937·113355 요약,
-차단 시연 사례)만 쓴다. 목록·화면 검사는 이 파일들을 pytest 임시 폴더에 복사해서 한다. runs/ 에는 쓰지 않는다.
+runs/ 의 개수에 따라 결과가 달라지지 않게, 고정된 기록 파일만 쓴다.
+- 개발 실행 121937·113355 요약.
+- 9회 평가 A 첫 실행(eval_A1) 요약.
+- 차단 시연 사례: eval_A1 기반 현재 파일, 113355 기반 보관 파일.
+목록·화면 검사는 이 파일들을 pytest 임시 폴더에 복사해서 한다. runs/ 에는 쓰지 않는다.
 """
 import copy
 import json
@@ -24,9 +27,11 @@ PAGE_AGENT = "화면 3: 에이전트 조사 기록"
 RUNS = ROOT / "runs"
 RUN_121937 = "agent_A_20261209-121937"
 RUN_113355 = "agent_A_20261209-113355"
-FIXED_SUMMARIES = {RUN_121937: RUNS / f"{RUN_121937}_summary.json", RUN_113355: RUNS / f"{RUN_113355}_summary.json"}
+RUN_EVAL_A1 = "agent_eval_A1_20261209-144629"
+FIXED_SUMMARIES = {r: RUNS / f"{r}_summary.json" for r in (RUN_121937, RUN_113355, RUN_EVAL_A1)}
 BLOCKED_CASE = RUNS / al.BLOCKED_CASE_NAME
-EVAL_COPY = "agent_eval_A1_20000101-000000"      # 평가 실행 구분 확인용 (121937 요약을 이 이름으로 복사)
+ARCHIVED_CASE = RUNS / "validator_blocked_case_A_dev113355.json"   # 113355 기반 예전 차단 사례(보관)
+OTHER_EVAL = "agent_eval_B9_20000101-000000"       # 목록에 기본 기록이 없을 때 확인용 이름
 BANNED = ("정확도", "성능")
 
 
@@ -38,9 +43,8 @@ def _summary(run_id):
 def fixed_runs(tmp_path):
     d = tmp_path / "runs"
     d.mkdir()
-    for p in (*FIXED_SUMMARIES.values(), BLOCKED_CASE):
+    for p in (*FIXED_SUMMARIES.values(), BLOCKED_CASE, ARCHIVED_CASE):
         shutil.copy(p, d / p.name)
-    shutil.copy(FIXED_SUMMARIES[RUN_121937], d / f"{EVAL_COPY}_summary.json")
     return d
 
 
@@ -50,13 +54,13 @@ def fixed_runs(tmp_path):
 def test_list_runs_separates_dev_and_eval(fixed_runs):
     runs = al.list_runs(fixed_runs)
     assert [(r["run_id"], r["kind"]) for r in runs] == [
-        (RUN_113355, al.RUN_KIND_DEV), (RUN_121937, al.RUN_KIND_DEV), (EVAL_COPY, al.RUN_KIND_EVAL)]
-    assert al.run_option_label(runs[2]) == f"{al.RUN_KIND_EVAL} · {EVAL_COPY}"
-    assert runs[al.default_run_index(runs)]["run_id"] == RUN_121937 == al.DEFAULT_RUN_ID
+        (RUN_113355, al.RUN_KIND_DEV), (RUN_121937, al.RUN_KIND_DEV), (RUN_EVAL_A1, al.RUN_KIND_EVAL)]
+    assert al.run_option_label(runs[2]) == f"{al.RUN_KIND_EVAL} · {RUN_EVAL_A1}"
+    assert runs[al.default_run_index(runs)]["run_id"] == RUN_EVAL_A1 == al.DEFAULT_RUN_ID
 
 
 def test_default_run_falls_back_to_first(tmp_path):
-    (tmp_path / f"{EVAL_COPY}_summary.json").write_text("{}", encoding="utf-8")
+    (tmp_path / f"{OTHER_EVAL}_summary.json").write_text("{}", encoding="utf-8")
     runs = al.list_runs(tmp_path)
     assert len(runs) == 1 and al.default_run_index(runs) == 0
     assert al.list_runs(tmp_path / "없는 폴더") == []
@@ -158,14 +162,14 @@ def test_report_view_blocked_shows_last_attempt_and_fallback():
 # ---------------------------------------------------------------------------
 # 검증기 직접 해 보기 (지금 실행)
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("run_id", [RUN_121937, RUN_113355])
+@pytest.mark.parametrize("run_id", [RUN_121937, RUN_113355, RUN_EVAL_A1])
 def test_try_validator_original_text_passes(run_id):
     s = _summary(run_id)
     res = al.try_validator(s, al.report_view(s)["report_text"])
     assert res["passed"] is True and res["mismatches"] == [] and res["fallback"] is None
 
 
-@pytest.mark.parametrize("run_id", [RUN_121937, RUN_113355])
+@pytest.mark.parametrize("run_id", [RUN_121937, RUN_113355, RUN_EVAL_A1])
 def test_try_validator_one_number_changed_is_blocked(run_id):
     s = _summary(run_id)
     before = copy.deepcopy(s)
@@ -191,16 +195,25 @@ def test_try_validator_needs_parsed_report():
 def test_blocked_case_view():
     case = json.loads(BLOCKED_CASE.read_text(encoding="utf-8"))
     c = al.blocked_case_view(case)
-    assert c["base_run"] == RUN_113355 and c["wafer_id"] == "S0116"
+    assert c["base_run"] == RUN_EVAL_A1 and c["wafer_id"] == "S0116"
+    assert c["note"] == "의도적으로 만든 시연 사례, 기반: 9회 평가 A 첫 실행"
     assert [ch["원래 값 → 바꾼 값"] for ch in c["changes"]] == ["0.3976 → 0.4776"]
+    assert [(ch["도구"], ch["도구 결과 필드"]) for ch in c["changes"]] == [("get_judgement", "metrics.thickness.B")]
     assert c["original_passed"] is True and c["blocked"] is True
     assert [m["보고서 값"] for m in c["mismatches"]] == ["0.4776"] and c["fallback"] == vr.FALLBACK_MESSAGE
     assert al.load_blocked_case(RUNS) == case
 
 
-def test_blocked_case_is_reproduced_by_live_validator():
+def test_archived_dev_case_is_kept():
+    """예전 차단 사례(113355 기반)는 이름만 바꿔 보관했다."""
+    case = json.loads(ARCHIVED_CASE.read_text(encoding="utf-8"))
+    assert case["base_run"] == RUN_113355 and case["blocked"] is True
+
+
+@pytest.mark.parametrize("case_path", [BLOCKED_CASE, ARCHIVED_CASE], ids=lambda p: p.name)
+def test_blocked_case_is_reproduced_by_live_validator(case_path):
     """사례 파일의 차단 결과가 지금 검증기로 바탕 기록 본문에 같은 변경을 넣었을 때와 같다."""
-    case = json.loads(BLOCKED_CASE.read_text(encoding="utf-8"))
+    case = json.loads(case_path.read_text(encoding="utf-8"))
     inj = case["injected_change"]
     s = _summary(case["base_run"])
     text = al.report_view(s)["report_text"]
@@ -246,12 +259,13 @@ def _run_agent_page(monkeypatch, runs_dir):
 
 def test_agent_page_replays_default_run(monkeypatch, fixed_runs):
     at = _run_agent_page(monkeypatch, fixed_runs)
-    assert at.selectbox(key="agent_run").value == RUN_121937
+    assert at.selectbox(key="agent_run").value == RUN_EVAL_A1
     texts = _page_texts(at)
     joined = "\n".join(texts)
     for needle in (al.REPLAY_NOTICE, al.REPLAY_BADGE, al.LIVE_NOTICE, al.BLOCKED_CASE_NOTICE, al.AGENT_SAMPLE_NOTE,
-                   "가상 샘플 데이터", "실행 시각 2026-12-09 12:19:37", "소요 시간 1분 50초", f"실행 ID {RUN_121937}",
-                   "get_judgement 판정 (호출 1) hold_measurement", "보고서 판정 hold_measurement"):
+                   "가상 샘플 데이터", "실행 시각 2026-12-09 14:46:29", "소요 시간 1분 43초", f"실행 ID {RUN_EVAL_A1}",
+                   "get_judgement 판정 (호출 1) hold_measurement", "보고서 판정 hold_measurement",
+                   "검증 결과: 1차 통과", f"바탕 기록 {RUN_EVAL_A1}"):
         assert needle in joined, needle
     assert not [t for t in texts for w in BANNED if w in t]
     tables = [df.value for df in at.dataframe]
@@ -262,27 +276,28 @@ def test_agent_page_replays_default_run(monkeypatch, fixed_runs):
 
 def test_agent_page_try_validator_and_reset(monkeypatch, fixed_runs):
     at = _run_agent_page(monkeypatch, fixed_runs)
-    text_key = f"try_text_{RUN_121937}"
+    text_key = f"try_text_{RUN_EVAL_A1}"
     original = at.text_area(key=text_key).value
-    at.button(key=f"try_run_btn_{RUN_121937}").click().run()
+    at.button(key=f"try_run_btn_{RUN_EVAL_A1}").click().run()
     assert any(s.value.startswith("통과") for s in at.success)
 
     at.text_area(key=text_key).input(original.replace("0.3976", "0.4776", 1))
-    at.button(key=f"try_run_btn_{RUN_121937}").click().run()
+    at.button(key=f"try_run_btn_{RUN_EVAL_A1}").click().run()
     assert not at.exception
     assert any(e.value.startswith("차단: 불일치 1건") for e in at.error)
     assert not any(s.value.startswith("통과") for s in at.success)
 
-    at.button(key=f"try_reset_btn_{RUN_121937}").click().run()
+    at.button(key=f"try_reset_btn_{RUN_EVAL_A1}").click().run()
     assert at.text_area(key=text_key).value == original
     assert not any(e.value.startswith("차단") for e in at.error)
 
 
-def test_agent_page_eval_run_and_unreadable_file(monkeypatch, fixed_runs):
+def test_agent_page_other_run_and_unreadable_file(monkeypatch, fixed_runs):
     (fixed_runs / "agent_eval_B1_20000101-000000_summary.json").write_text('{"run_at": ', encoding="utf-8")
     at = _run_agent_page(monkeypatch, fixed_runs)
     at.selectbox(key="agent_run").select("agent_eval_B1_20000101-000000").run()
     assert not at.exception
     assert any("기록을 읽지 못했습니다" in e.value for e in at.error)
-    at.selectbox(key="agent_run").select(EVAL_COPY).run()
-    assert not at.exception and any(m.value == EVAL_COPY for m in at.metric)
+    at.selectbox(key="agent_run").select(RUN_121937).run()
+    assert not at.exception and any(m.value == RUN_121937 for m in at.metric)
+    assert any("검증 결과: " + al.OUTCOME_LEGACY in m.value for m in at.markdown)

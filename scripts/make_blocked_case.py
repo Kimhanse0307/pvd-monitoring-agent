@@ -1,19 +1,26 @@
 """검증기 차단 사례 1건 만들기 (의도적으로 만든 시연 사례).
 
-    python scripts/make_blocked_case.py
+    python scripts/make_blocked_case.py                     # 원본이 통과한 가장 최근 시나리오 A(라벨 A) 개발 실행
+    python scripts/make_blocked_case.py --base <실행 ID>     # 예: agent_eval_A1_20261209-144629
 
-1. runs/ 의 시나리오 A(라벨 A) 실행 요약을 최근 것부터 validate_report 에 넣어, 원본 보고서가 검증을 통과한
-   가장 최근 실행을 고른다. 통과한 실행이 없으면 오류로 멈춘다(파일을 만들지 않는다).
+1. 바탕 실행을 고른다.
+   - --base 가 없으면 runs/ 의 시나리오 A(라벨 A) 실행 요약을 최근 것부터 validate_report 에 넣어, 원본 보고서가
+     검증을 통과한 가장 최근 실행을 고른다.
+   - --base 가 있으면 runs/<실행 ID>_summary.json 을 쓴다.
+   - 바탕 실행의 원본 보고서가 검증을 통과하지 않으면 오류로 멈춘다(파일을 만들지 않는다).
 2. report_text 안에서 used_values 와 맞는 실수 하나를 골라 다른 값으로 바꾼 사본을 만든다.
-3. 바꾼 사본을 validate_report 에 넣어 차단되는지 확인한다.
+3. 바꾼 사본을 validate_report 에 넣어 차단되는지 확인한다. 차단되지 않으면 오류로 멈춘다(파일을 만들지 않는다).
 4. runs/validator_blocked_case_A.json 에 저장한다. base_run(바탕 실행 ID)과, 바꾼 값마다
    {보고서에 쓴 값, 원래 값, 도구, 필드 경로}를 changes 에 적는다.
+   - --base 로 만들면 note 는 "의도적으로 만든 시연 사례, 기반: 9회 평가 A 첫 실행"처럼 바탕을 밝힌다.
 읽는 파일은 runs/ 의 실행 요약뿐이다.
 """
 from __future__ import annotations
 
+import argparse
 import copy
 import json
+import re
 import sys
 from datetime import datetime
 from decimal import Decimal
@@ -30,10 +37,37 @@ SUMMARY_SUFFIX = "_summary.json"
 NOTE = ("의도적으로 만든 시연 사례다. 실제 에이전트 실행에서 나온 보고서가 아니라, 원본 보고서가 검증을 통과한 "
         "가장 최근 시나리오 A 실행(base_run)의 report_text 숫자 하나를 일부러 바꿔 검증기가 차단하는지 보이려고 만들었다.")
 STEP = Decimal("0.08")          # 바꿀 값 = 원래 쓴 값 + 0.08 x k (예: 0.73 -> 0.81)
+BASE_NOTE = "의도적으로 만든 시연 사례, 기반: {where}"
+EVAL_RUN_RE = re.compile(r"agent_eval_([A-Z])(\d+)_")
+ORDINAL_KO = {1: "첫", 2: "두 번째", 3: "세 번째"}
+RUN_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
 
 
 class CaseError(RuntimeError):
     pass
+
+
+def base_note(base_run: str) -> str:
+    """--base 로 만든 사례의 note. 9회 평가 실행(agent_eval_A1_…)이면 '9회 평가 A 첫 실행', 아니면 실행 ID."""
+    m = EVAL_RUN_RE.match(base_run)
+    if m and int(m.group(2)) in ORDINAL_KO:
+        where = f"9회 평가 {m.group(1)} {ORDINAL_KO[int(m.group(2))]} 실행"
+    else:
+        where = base_run
+    return BASE_NOTE.format(where=where)
+
+
+def base_summary(base_run: str, runs_dir: Path = RUNS_DIR) -> tuple[Path, dict]:
+    """--base 로 고른 실행 요약. 없거나 읽지 못하면 CaseError."""
+    if not RUN_ID_RE.fullmatch(base_run):
+        raise CaseError(f"실행 ID 형식이 아니다: {base_run!r}")
+    p = runs_dir / f"{base_run}{SUMMARY_SUFFIX}"
+    if not p.is_file():
+        raise CaseError(f"바탕 실행 요약이 없다: {p}")
+    try:
+        return p, json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise CaseError(f"바탕 실행 요약을 읽지 못했다: {p} ({e})") from e
 
 
 def _summary_files(runs_dir: Path, label: str) -> list[Path]:
@@ -146,7 +180,8 @@ def pick_injection(report: dict, tool_calls: list) -> dict:
     raise CaseError("report_text 에 used_values 실수와 맞는 숫자가 없다")
 
 
-def make_case(summary: dict, source_name: str, now: datetime | None = None, base_run: str | None = None) -> dict:
+def make_case(summary: dict, source_name: str, now: datetime | None = None, base_run: str | None = None,
+              note: str = NOTE) -> dict:
     report, calls = summary.get("report_json"), summary.get("tool_calls") or []
     if not isinstance(report, dict):
         raise CaseError(f"{source_name} 에 해석된 REPORT_JSON 이 없다")
@@ -161,7 +196,7 @@ def make_case(summary: dict, source_name: str, now: datetime | None = None, base
     s, e = inj["start"], inj["end"]
     loc = inj["location"] or {}
     return {
-        "note": NOTE,
+        "note": note,
         "created_at": (now or datetime.now().astimezone()).isoformat(timespec="seconds"),
         "base_run": base_run or run_id(Path(source_name)),
         "source_summary": source_name,
@@ -192,14 +227,31 @@ def make_case(summary: dict, source_name: str, now: datetime | None = None, base
     }
 
 
-def main() -> int:
-    try:
-        src, summary = latest_passing_summary()
+def build(base: str | None = None, runs_dir: Path = RUNS_DIR) -> dict:
+    """차단 사례 하나. 바탕 원본이 통과하지 않거나 바꾼 사본이 차단되지 않으면 CaseError."""
+    if base:
+        src, summary = base_summary(base, runs_dir)
+        case = make_case(summary, src.name, base_run=base, note=base_note(base))
+    else:
+        src, summary = latest_passing_summary(runs_dir)
         case = make_case(summary, src.name, base_run=run_id(src))
+    if not case["blocked"]:
+        raise CaseError(f"{src.name}: 숫자를 바꾼 사본이 검증에서 차단되지 않았다")
+    return case
+
+
+def main(argv=None, runs_dir: Path | None = None) -> int:
+    ap = argparse.ArgumentParser(description="검증기 차단 시연 사례(runs/validator_blocked_case_A.json)를 만든다.")
+    ap.add_argument("--base", help="바탕 실행 ID (예: agent_eval_A1_20261209-144629). 없으면 원본이 통과한 "
+                                   "가장 최근 라벨 A 실행")
+    a = ap.parse_args(argv)
+    runs_dir = runs_dir or RUNS_DIR
+    try:
+        case = build(a.base, runs_dir)
     except CaseError as e:
         print(f"오류: {e}", file=sys.stderr)
         return 1
-    out = RUNS_DIR / OUT_NAME
+    out = runs_dir / OUT_NAME
     out.write_text(json.dumps(case, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"바탕 실행: {case['base_run']} -> 원본 통과 {case['original_result']['passed']}")
     for ch in case["changes"]:

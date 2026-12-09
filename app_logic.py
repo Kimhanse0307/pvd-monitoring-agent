@@ -323,10 +323,14 @@ def threshold_rows(result: dict, crit: dict) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 SUMMARY_SUFFIX = "_summary.json"
 EVAL_RUN_PREFIX = "agent_eval_"
-DEFAULT_RUN_ID = "agent_A_20261209-121937"          # 개발 실행 4회차
+DEMO_RUN_PREFIX = "agent_" + se.DEMO_LABEL_PREFIX     # scripts/rewrite_live_demo.py 기록 (라벨 rewrite_demo_*)
+DEFAULT_RUN_ID = "agent_eval_A1_20261209-144629"     # 9회 평가 A 첫 실행
 BLOCKED_CASE_NAME = "validator_blocked_case_A.json"
 RUN_KIND_DEV = "개발 실행"
 RUN_KIND_EVAL = "평가 실행"
+RUN_KIND_DEMO = "시연(주입)"
+RUN_KIND_ORDER = (RUN_KIND_DEV, RUN_KIND_EVAL, RUN_KIND_DEMO)
+DEMO_NOTICE = "시연 기록입니다. 첫 보고서의 수치 오류는 시연 스크립트가 일부러 넣은 것이며 에이전트가 만든 것이 아닙니다."
 REPLAY_BADGE = "기록 재생"
 REPLAY_NOTICE = "이 화면은 로컬에서 실행한 기록을 다시 보여 줍니다. 배포 앱에서 에이전트를 새로 실행하지 않습니다."
 AGENT_SAMPLE_NOTE = ("조사 대상 웨이퍼와 도구 결과의 웨이퍼 값은 가상 샘플 데이터입니다. "
@@ -359,16 +363,20 @@ MISMATCH_COLUMNS = ("종류", "보고서 값", "가장 가까운 도구 값", "�
 
 
 def run_kind(run_id: str) -> str:
-    return RUN_KIND_EVAL if run_id.startswith(EVAL_RUN_PREFIX) else RUN_KIND_DEV
+    if run_id.startswith(EVAL_RUN_PREFIX):
+        return RUN_KIND_EVAL
+    if run_id.startswith(DEMO_RUN_PREFIX):
+        return RUN_KIND_DEMO
+    return RUN_KIND_DEV
 
 
 def list_runs(runs_dir=None) -> list[dict]:
-    """runs/*_summary.json 목록. 개발 실행 먼저, 그다음 평가 실행(각각 이름 순). 파일 내용은 읽지 않는다."""
+    """runs/*_summary.json 목록. 개발 실행, 평가 실행, 시연(주입) 순(각각 이름 순). 파일 내용은 읽지 않는다."""
     d = Path(runs_dir or RUNS_DIR)
     rows = [{"run_id": p.name[:-len(SUMMARY_SUFFIX)], "path": p} for p in d.glob("*" + SUMMARY_SUFFIX)]
     for r in rows:
         r["kind"] = run_kind(r["run_id"])
-    return sorted(rows, key=lambda r: (r["kind"] != RUN_KIND_DEV, r["run_id"]))
+    return sorted(rows, key=lambda r: (RUN_KIND_ORDER.index(r["kind"]), r["run_id"]))
 
 
 def run_option_label(run: dict) -> str:
@@ -376,7 +384,7 @@ def run_option_label(run: dict) -> str:
 
 
 def default_run_index(runs: list[dict]) -> int:
-    """기본 선택: 개발 실행 4회차. 목록에 없으면 첫 항목."""
+    """기본 선택: 9회 평가 A 첫 실행. 목록에 없으면 첫 항목."""
     ids = [r["run_id"] for r in runs]
     return ids.index(DEFAULT_RUN_ID) if DEFAULT_RUN_ID in ids else 0
 
@@ -411,7 +419,19 @@ def run_header(summary: dict, run_id: str) -> dict:
             "label": summary.get("label"), "run_at": _time_text(summary.get("run_at")),
             "duration": _duration_text(summary.get("duration_sec")),
             "validation_outcome": summary.get("validation_outcome") or OUTCOME_LEGACY,
-            "attempt_count": len(attempts) or 1}
+            "attempt_count": len(attempts) or 1,
+            "demo": demo_view(summary)}
+
+
+def demo_view(summary: dict) -> dict | None:
+    """시연(주입) 기록이면 기록에 적힌 note 와 주입 내용(원래 값 → 바꾼 값, 도구). 아니면 None."""
+    inj = summary.get("injected")
+    if not isinstance(inj, dict):
+        return None
+    change = (f"{inj.get('original_text_value')} → {inj.get('injected_text_value')} "
+              f"(도구 {inj.get('tool')}, 시도 {inj.get('attempt', 1)})" if inj.get("applied") else
+              f"주입하지 못함: {inj.get('reason') or NONE_TEXT}")
+    return {"note": summary.get("note") or NONE_TEXT, "change": change}
 
 
 def _value_text(x) -> str:

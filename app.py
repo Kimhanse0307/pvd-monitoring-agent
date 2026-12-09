@@ -331,6 +331,8 @@ def agent_run(run_id, summary):
         c2.metric("소요 시간", h["duration"])
         c3.metric("실행 ID", h["run_id"])
         st.info(al.REPLAY_NOTICE)
+        if h["demo"]:
+            st.warning(f"{al.DEMO_NOTICE}\n\n기록의 note: {h['demo']['note']}\n\n주입: {h['demo']['change']}")
         st.caption(f"{h['kind']} · 웨이퍼 {h['wafer_id']}(가상 샘플) · 시도 {h['attempt_count']}회")
 
     st.subheader("도구 호출")

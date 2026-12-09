@@ -420,6 +420,58 @@ def test_latest_passing_summary_stops_when_none_pass(tmp_path):
         mbc.latest_passing_summary(tmp_path)
 
 
+# --- 차단 사례: --base 로 바탕 실행 지정 --------------------------------------------
+EVAL_BASE = "agent_eval_A1_20000101-000000"
+
+
+def test_base_note():
+    assert mbc.base_note("agent_eval_A1_20261209-144629") == "의도적으로 만든 시연 사례, 기반: 9회 평가 A 첫 실행"
+    assert mbc.base_note("agent_eval_C3_20261209-150221") == "의도적으로 만든 시연 사례, 기반: 9회 평가 C 세 번째 실행"
+    assert mbc.base_note("agent_A_20261209-113355") == "의도적으로 만든 시연 사례, 기반: agent_A_20261209-113355"
+
+
+def test_main_with_base_uses_that_run(tmp_path):
+    _write_summary(tmp_path / f"{EVAL_BASE}_summary.json", "2026-12-09T10:00:00+09:00", "두께 B 0.3976, 면저항 B 1.4301.")
+    _write_summary(tmp_path / "agent_A_20261209-120000_summary.json", "2026-12-09T12:00:00+09:00", "두께 B 0.3976.")
+    assert mbc.main(["--base", EVAL_BASE], runs_dir=tmp_path) == 0
+    case = json.loads((tmp_path / mbc.OUT_NAME).read_text(encoding="utf-8"))
+    assert case["base_run"] == EVAL_BASE and case["source_summary"] == f"{EVAL_BASE}_summary.json"
+    assert case["note"] == "의도적으로 만든 시연 사례, 기반: 9회 평가 A 첫 실행"
+    assert case["original_result"]["passed"] is True and case["blocked"] is True
+    assert [(c["original_text_value"], c["written_value"], c["tool"], c["field_path"]) for c in case["changes"]] == \
+        [("0.3976", "0.4776", "get_judgement", "metrics.thickness.B")]
+    # --base 가 없으면 예전처럼: 원본이 통과한 가장 최근 라벨 A 실행, 예전 note
+    assert mbc.main([], runs_dir=tmp_path) == 0
+    case = json.loads((tmp_path / mbc.OUT_NAME).read_text(encoding="utf-8"))
+    assert case["base_run"] == "agent_A_20261209-120000" and case["note"] == mbc.NOTE
+
+
+@pytest.mark.parametrize("base, text", [("agent_eval_A1_없음", None), ("../agent_eval_A1", None),
+                                        (EVAL_BASE, "1) 두께 B 0.3976.")])
+def test_main_with_base_refuses_missing_bad_or_failing_run(tmp_path, base, text):
+    if text:
+        _write_summary(tmp_path / f"{base}_summary.json", "2026-12-09T10:00:00+09:00", text)
+    assert mbc.main(["--base", base], runs_dir=tmp_path) == 1
+    assert not (tmp_path / mbc.OUT_NAME).exists()
+
+
+def test_build_refuses_case_that_is_not_blocked(tmp_path, monkeypatch):
+    _write_summary(tmp_path / f"{EVAL_BASE}_summary.json", "2026-12-09T10:00:00+09:00", "두께 B 0.3976.")
+    monkeypatch.setattr(mbc, "make_case", lambda *a, **k: {"blocked": False})
+    with pytest.raises(mbc.CaseError, match="차단되지 않았다"):
+        mbc.build(EVAL_BASE, tmp_path)
+
+
+def test_repo_blocked_case_is_rebuilt_from_eval_a1():
+    """저장소의 차단 사례는 고정 기록 eval_A1 로 다시 만들면 (만든 시각 말고) 그대로 나온다."""
+    case = json.loads((ROOT / "runs" / mbc.OUT_NAME).read_text(encoding="utf-8"))
+    assert case["base_run"] == "agent_eval_A1_20261209-144629"
+    rebuilt = mbc.build("agent_eval_A1_20261209-144629")
+    assert {k: v for k, v in rebuilt.items() if k != "created_at"} == {k: v for k, v in case.items() if k != "created_at"}
+    old = json.loads((ROOT / "runs" / "validator_blocked_case_A_dev113355.json").read_text(encoding="utf-8"))
+    assert old["base_run"] == "agent_A_20261209-113355" and old["blocked"] is True   # 예전 사례는 보관
+
+
 # --- 개발 실행 기록 검증 스크립트 ----------------------------------------------------
 def test_validate_dev_runs(tmp_path):
     ids = ("agent_A_1", "agent_A_2")

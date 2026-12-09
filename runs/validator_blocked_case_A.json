@@ -1,8 +1,8 @@
 {
-  "note": "의도적으로 만든 시연 사례다. 실제 에이전트 실행에서 나온 보고서가 아니라, 원본 보고서가 검증을 통과한 가장 최근 시나리오 A 실행(base_run)의 report_text 숫자 하나를 일부러 바꿔 검증기가 차단하는지 보이려고 만들었다.",
-  "created_at": "2026-12-09T12:14:32+09:00",
-  "base_run": "agent_A_20261209-113355",
-  "source_summary": "agent_A_20261209-113355_summary.json",
+  "note": "의도적으로 만든 시연 사례, 기반: 9회 평가 A 첫 실행",
+  "created_at": "2026-12-09T15:35:36+09:00",
+  "base_run": "agent_eval_A1_20261209-144629",
+  "source_summary": "agent_eval_A1_20261209-144629_summary.json",
   "wafer_id": "S0116",
   "original_result": {
     "passed": true,
@@ -25,9 +25,9 @@
     "tool": "get_judgement",
     "tool_value": 0.397552873845818,
     "field": "호출 1번 get_judgement: metrics.thickness.B",
-    "report_text_offset": 118,
-    "excerpt_before": " 문제인지 판단)입니다.\n■ 지표별 결과: 두께는 B 0.3976으로 보류 하한 1.6579보다 낮아",
-    "excerpt_after": " 문제인지 판단)입니다.\n■ 지표별 결과: 두께는 B 0.4776으로 보류 하한 1.6579보다 낮아"
+    "report_text_offset": 183,
+    "excerpt_before": "이터로 정한 기준입니다.\n■ 지표별 근거: 두께는 B 0.3976으로 보류 하한 1.6579보다 낮아",
+    "excerpt_after": "이터로 정한 기준입니다.\n■ 지표별 근거: 두께는 B 0.4776으로 보류 하한 1.6579보다 낮아"
   },
   "blocked_result": {
     "passed": false,
