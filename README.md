@@ -49,6 +49,9 @@ streamlit run app.py
 | `agent/system_prompt.md` | 에이전트 시스템 프롬프트. 시나리오·정답·기대 결과는 넣지 않는다(테스트로 검사). |
 | `agent/tool_guard.py` | 에이전트 실행에만 붙는 PreToolUse 훅. `python agent_tools.py <도구>` 외의 명령과 도구를 실행 전에 막는다. 훅 설정은 run_agent가 실행 폴더에 절대 경로로 만들어 `--settings`로 붙인다. |
 | `tests/test_run_agent.py` | 직접 만든 stream-json 예시로 요약 파서(도구 호출, `[SELECT_REASON]`, REPORT_JSON, 판정 대조), 새 파일 생성, 명령 옵션, 훅, 중계 파일(직접 실행과 같은 결과, 허용 파일만 읽음), CLAUDE.md 검사를 검증한다. claude는 실행하지 않는다. |
+| `validate_report.py` | 보고서 수치 정합성 검증. 판정 일치, used_values가 도구 결과 숫자와 일치, report_text 숫자가 used_values와 일치(식별자·'위치 N'·허용 상수 제외)하는지 본다. |
+| `scripts/make_blocked_case.py` | 최근 시나리오 A 실행 보고서의 숫자 하나를 일부러 바꿔 검증기 차단을 보이는 시연 사례(`runs/validator_blocked_case_A.json`)를 만든다. |
+| `tests/test_validate_report.py` | 검증 규칙(판정 변경, 없는 숫자, 반올림, %, 식별자, 위치 번호, n 값)과 차단 사례 생성을 검증한다. |
 | `runs/` | 에이전트 실행 기록. `outputs/`와 별도다. |
 
 ## 데이터 형식 메모

@@ -44,6 +44,7 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - 앱은 `app.py`(화면)와 `app_logic.py`(표·성적표 구성, Streamlit 비의존)로 나뉜다. 판정은 `pvd_core.judge_with_rule_check`만 호출하고, '사람 검토 대상'은 `needs_human_review`로 정한다(`triage`, `alert_comparison`도 같은 함수). `criteria.json`의 `rule_fingerprint`는 `profile_data.py`가 기록한다.
 - `agent_tools.py`는 에이전트 도구 5개(get_judgement, get_neighbor_trend, get_equipment_profile, get_position_pattern, search_process_docs)의 CLI다. 읽는 파일은 모듈 상단 상수의 세 가지(가상 샘플 웨이퍼 CSV, `criteria.json`, `docs/DOC-0*.md`)뿐이고 `_allowed`로 막는다. 판정은 `judge_with_rule_check` 결과만 쓴다. 모든 도구는 `--reason`(고른 이유)이 필수이고 출력 JSON의 `reason`에 그대로 담는다. 소스에 정답 파일 이름을 쓰지 않으며, `tests/test_agent_tools.py`가 실행 중 차단으로 이를 검증한다.
 - `docs/DOC-0*.md`는 근거 문서다. 본문에 숫자를 넣지 않는다(테스트로 검사).
+- `validate_report.py`의 `validate_report(report, tool_calls)`는 REPORT_JSON의 판정·used_values·report_text 숫자를 도구 결과와 대조한다. 규칙은 고정된 명세이며 결과를 보고 넓히거나 좁히지 않는다. 폴백 문구는 상수 `FALLBACK_MESSAGE`로만 있고, 재작성 루프는 아직 없다. `scripts/make_blocked_case.py`는 최근 시나리오 A 기록으로 의도적 차단 시연 사례 `runs/validator_blocked_case_A.json`을 만든다.
 - `run_agent.py`는 claude CLI로 에이전트를 실행한다(시스템 프롬프트 `agent/system_prompt.md`, 최대 15턴, dontAsk).
   - 실행 폴더는 프로젝트 밖 `~/.pvd_agent_sandbox`다. 그 폴더의 중계 파일 `agent_tools.py`가 프로젝트의 `agent_tools.py`를 runpy로 실행한다. agent_tools는 데이터 경로를 자기 파일 위치로 찾는다.
   - 실행 직전에 그 폴더부터 드라이브 루트까지와 `~/.claude/`에서 CLAUDE.md(CLAUDE.local.md, .claude/CLAUDE.md 포함)를 찾는다. 하나라도 있으면 실행하지 않는다(summary의 `context_isolation`).
