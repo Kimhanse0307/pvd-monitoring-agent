@@ -4,6 +4,8 @@
 - 판정은 pvd_core.judge_with_rule_check(→ judge_wafer)만 호출한다. 앱 안에서 판정 로직을 다시 구현하지 않는다.
 - 입력은 samples/sample_wafers_SYNTHETIC.csv 와 outputs/criteria.json. data/ 는 읽지 않는다.
 - 정답 파일은 데모 선택 버튼, 성적표 영역 B 채점, 화면 2의 '채점용 정답' 펼침에서만 읽는다.
+- 화면 3은 runs/ 의 에이전트 실행 기록을 다시 보여 줄 뿐 에이전트를 실행하지 않는다.
+  '검증기 직접 해 보기'만 기록의 도구 결과로 validate_report 를 지금 실행한다.
 """
 from pathlib import Path
 
@@ -16,6 +18,8 @@ import pvd_core as pc
 
 PAGE_SUMMARY = "화면 1: 판정 요약"
 PAGE_DETAIL = "화면 2: 웨이퍼 상세"
+PAGE_AGENT = "화면 3: 에이전트 조사 기록"
+OUTCOME_BADGE_COLOR = {"1차 통과": "green", "최종 차단": "red"}   # 재작성 후 통과(n회)는 blue, 기록 없음은 gray
 BAR_COLOR = "#257de0"      # 단일 계열 막대
 RULE_COLOR = "#666666"     # 기준선(보조 텍스트 색)
 BADGE_COLOR = {"anomaly": "red", "hold_borderline": "orange", "hold_measurement": "orange",
@@ -241,6 +245,189 @@ def page_detail(wafers, crit, results, check, truth):
 
 
 # ---------------------------------------------------------------------------
+# 화면 3: 에이전트 조사 기록 (기록 재생 + 검증기 직접 해 보기)
+# ---------------------------------------------------------------------------
+def outcome_badge(outcome):
+    if outcome is None:
+        st.badge(f"검증 결과: {al.OUTCOME_LEGACY}", color="gray")
+    else:
+        st.badge(f"검증 결과: {outcome}", color=OUTCOME_BADGE_COLOR.get(outcome, "blue"))
+
+
+def mismatch_table(rows, key):
+    if rows:
+        st.dataframe(pd.DataFrame(rows, columns=list(al.MISMATCH_COLUMNS)), hide_index=True, width="stretch",
+                     key=key)
+    else:
+        st.caption("불일치 없음")
+
+
+def bullet_list(items):
+    if not items:
+        st.text(al.NONE_TEXT)
+    for x in items:
+        st.text(f"• {x}")
+
+
+def page_agent():
+    st.header("에이전트 조사 기록")
+    st.caption(al.AGENT_SAMPLE_NOTE)
+    runs = al.list_runs()
+    if not runs:
+        st.warning("runs/에 실행 기록(*_summary.json)이 없습니다.")
+    else:
+        by_id = {r["run_id"]: r for r in runs}
+        n_dev = sum(r["kind"] == al.RUN_KIND_DEV for r in runs)
+        run_id = st.selectbox("기록 선택", list(by_id), index=al.default_run_index(runs),
+                              format_func=lambda rid: al.run_option_label(by_id[rid]), key="agent_run")
+        st.caption(f"{al.RUN_KIND_DEV} {n_dev}건, {al.RUN_KIND_EVAL} {len(runs) - n_dev}건. "
+                   f"{al.RUN_KIND_EVAL}은 run_eval.py로 실행한 기록(eval_*)입니다.")
+        try:
+            summary = al.load_run(by_id[run_id]["path"])
+        except (OSError, ValueError) as e:
+            st.error(f"기록을 읽지 못했습니다(평가가 도는 중이면 아직 쓰는 중일 수 있습니다): {e}")
+        else:
+            agent_run(run_id, summary)
+    st.divider()
+    blocked_case()
+
+
+def agent_run(run_id, summary):
+    h = al.run_header(summary, run_id)
+    with st.container(border=True):
+        st.badge(al.REPLAY_BADGE, icon=":material/history:", color="blue")
+        c1, c2, c3 = st.columns([2, 1, 3])
+        c1.metric("실행 시각", h["run_at"])
+        c2.metric("소요 시간", h["duration"])
+        c3.metric("실행 ID", h["run_id"])
+        st.info(al.REPLAY_NOTICE)
+        st.caption(f"{h['kind']} · 웨이퍼 {h['wafer_id']}(가상 샘플) · 시도 {h['attempt_count']}회")
+
+    st.subheader("도구 호출")
+    rows = al.tool_call_rows(summary)
+    st.dataframe(pd.DataFrame([{k: r[k] for k in al.TOOL_TABLE_COLUMNS} for r in rows],
+                              columns=list(al.TOOL_TABLE_COLUMNS)),
+                 hide_index=True, width="stretch", key=f"tool_table_{run_id}")
+    st.caption("고른 이유 = 에이전트가 도구를 부를 때 넘긴 --reason. 시도 2차 이상은 검증기의 재작성 요청 뒤에 부른 호출입니다.")
+    for r in rows:
+        with st.expander(f"원본 JSON · 순서 {r['순서']} · {r['도구']} · {r['시도']}"):
+            st.json(r["result"], expanded=True)
+
+    st.subheader("최종 보고서")
+    v = al.report_view(summary)
+    outcome_badge(v["validation_outcome"])
+    if v["blocked"]:
+        st.error(f"최종 차단: 담당자에게는 보고서 대신 이 문구가 전달됐습니다. \"{v['final_text']}\"")
+    st.caption(f"표시한 보고서: {v['source']}")
+    if v["report"] is None:
+        st.warning(f"해석된 REPORT_JSON이 없습니다. {v['parse_error'] or ''}")
+    else:
+        j = v["judgement"]
+        c1, c2, c3 = st.columns([2, 2, 1])
+        c1.metric(f"get_judgement 판정 (호출 {j['call_order']})", j["tool"] or al.NONE_TEXT)
+        c2.metric("보고서 판정", j["report"] or al.NONE_TEXT)
+        with c3:
+            st.badge("같음" if j["same"] else "다름", color="green" if j["same"] else "red",
+                     icon=":material/check:" if j["same"] else ":material/close:")
+        left, right = st.columns(2)
+        with left:
+            st.markdown("**findings**")
+            bullet_list([f"{tag} ({ko})" for tag, ko in v["findings"]])
+            st.markdown("**검토 우선순위**")
+            st.text(v["review_priority"])
+        with right:
+            st.markdown("**원인 후보**")
+            bullet_list(v["cause_candidates"])
+            st.markdown("**인용**")
+            bullet_list(v["citations"])
+        st.markdown("**보고서 본문**")
+        with st.container(border=True):
+            st.text(v["report_text"] or al.NONE_TEXT)
+
+    if v["attempts"]:
+        st.markdown("**시도별 검증 결과**")
+        for a in v["attempts"]:
+            status = "통과" if a["passed"] else f"불일치 {len(a['mismatches'])}건"
+            with st.expander(f"시도 {a['attempt']} ({a['kind']}) · {status}", expanded=not a["passed"]):
+                if a["parse_error"]:
+                    st.caption(f"REPORT_JSON 해석 실패: {a['parse_error']}")
+                if a["tools_added"]:
+                    st.caption("이 시도에서 부른 도구: " + ", ".join(a["tools_added"]))
+                mismatch_table(a["mismatches"], key=f"mm_{run_id}_{a['attempt']}")
+    elif v["validation_outcome"] is None:
+        st.caption("이 기록은 재작성 루프 이전 실행이라 검증 결과가 기록에 없습니다. 아래 '검증기 직접 해 보기'로 지금 검증할 수 있습니다.")
+
+    try_validator_section(run_id, summary, v)
+
+
+def _try_run(run_id, summary, text_key):
+    st.session_state[f"try_result_{run_id}"] = al.try_validator(summary, st.session_state[text_key])
+
+
+def _try_reset(run_id, original, text_key):
+    st.session_state[text_key] = original
+    st.session_state.pop(f"try_result_{run_id}", None)
+
+
+def try_validator_section(run_id, summary, v):
+    st.subheader("검증기 직접 해 보기")
+    st.badge(al.LIVE_BADGE, icon=":material/play_arrow:", color="orange")
+    st.warning(al.LIVE_NOTICE)
+    if v["report"] is None:
+        st.caption("이 기록에는 해석된 REPORT_JSON이 없어 검증할 수 없습니다.")
+        return
+    st.caption(al.TRY_HELP)
+    original = v["report_text"]
+    text_key = f"try_text_{run_id}"
+    if text_key not in st.session_state:
+        st.session_state[text_key] = original
+    st.text_area("보고서 본문 (편집 가능)", key=text_key, height=320)
+    b1, b2, _ = st.columns([1, 1, 6])
+    b1.button("검증", key=f"try_run_btn_{run_id}", type="primary", on_click=_try_run,
+              args=(run_id, summary, text_key))
+    b2.button("원래대로", key=f"try_reset_btn_{run_id}", on_click=_try_reset, args=(run_id, original, text_key))
+    res = st.session_state.get(f"try_result_{run_id}")
+    if res is None:
+        return
+    if res["passed"]:
+        st.success("통과: 본문의 숫자가 모두 도구 결과와 맞습니다.")
+    else:
+        st.error(f"차단: 불일치 {len(res['mismatches'])}건. 자동 보고서 대신 \"{res['fallback']}\"")
+        mismatch_table(res["mismatches"], key=f"try_mm_{run_id}")
+    if res["report_text"] != st.session_state[text_key]:
+        st.caption("검증한 뒤 본문이 바뀌었습니다. 다시 [검증]을 누르세요.")
+
+
+def blocked_case():
+    st.subheader("차단 시연 사례")
+    case = al.load_blocked_case()
+    if case is None:
+        st.caption(f"runs/{al.BLOCKED_CASE_NAME}이 없습니다.")
+        return
+    c = al.blocked_case_view(case)
+    st.badge(al.BLOCKED_CASE_BADGE, icon=":material/science:", color="violet")
+    st.warning(al.BLOCKED_CASE_NOTICE)
+    st.caption(f"바탕 기록 {c['base_run']} · 웨이퍼 {c['wafer_id']}(가상 샘플) · 만든 시각 {c['created_at']}")
+    st.markdown("**바꾼 값**")
+    st.dataframe(pd.DataFrame(c["changes"]), hide_index=True, width="stretch", key="blocked_changes")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**바꾸기 전 본문 일부**")
+        with st.container(border=True):
+            st.text(c["excerpt_before"] or al.NONE_TEXT)
+    with right:
+        st.markdown("**바꾼 뒤 본문 일부**")
+        with st.container(border=True):
+            st.text(c["excerpt_after"] or al.NONE_TEXT)
+    st.markdown("**검증 결과**")
+    st.text(f"원래 보고서: {'통과' if c['original_passed'] else '차단'} / 바꾼 보고서: "
+            f"{'차단' if c['blocked'] else '통과'}")
+    mismatch_table(c["mismatches"], key="blocked_mismatches")
+    if c["blocked"] and c["fallback"]:
+        st.caption(f"차단되면 자동 보고서 대신 전달되는 문구: \"{c['fallback']}\"")
+
+
+# ---------------------------------------------------------------------------
 # 본문
 # ---------------------------------------------------------------------------
 st.set_page_config(page_title="PVD 균일도 모니터링", layout="wide")
@@ -255,12 +442,14 @@ else:
 
 if "page" not in st.session_state:
     st.session_state["page"] = PAGE_SUMMARY
-page = st.sidebar.radio("화면", [PAGE_SUMMARY, PAGE_DETAIL], key="page")
+page = st.sidebar.radio("화면", [PAGE_SUMMARY, PAGE_DETAIL, PAGE_AGENT], key="page")
 st.sidebar.caption("판정: pvd_core.judge_wafer (통계 기준). LLM 미연결.")
 st.sidebar.caption("실데이터 출처: Zenodo DOI 10.5281/zenodo.23442538, CC BY 4.0. "
                    "Mević, Laber & Krivić (2025), https://doi.org/10.3233/FAIA251482")
 
 if page == PAGE_SUMMARY:
     page_summary(wafers, crit, results, check, truth)
-else:
+elif page == PAGE_DETAIL:
     page_detail(wafers, crit, results, check, truth)
+else:
+    page_agent()

@@ -3,21 +3,27 @@
 - 판정은 pvd_core.judge_with_rule_check (→ judge_wafer) 결과만 쓴다. 판정 로직을 다시 구현하지 않는다.
 - 입력: samples/sample_wafers_SYNTHETIC.csv (pvd_core.load_sample), outputs/criteria.json. data/ 는 읽지 않는다.
 - 정답 파일(samples/sample_truth_SYNTHETIC.csv)은 데모 선택(demo_targets)과 채점(sample_scorecard)에서만 쓴다.
+- 화면 3(에이전트 조사 기록)은 runs/ 의 실행 기록을 읽기만 한다. 에이전트를 실행하지 않는다.
+  '검증기 직접 해 보기'만 기록의 도구 결과로 validate_report 를 지금 실행한다.
 """
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 import pvd_core as pc
+import run_agent as ra
+import validate_report as vr
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE_PATH = ROOT / "samples" / "sample_wafers_SYNTHETIC.csv"
 TRUTH_PATH = ROOT / "samples" / "sample_truth_SYNTHETIC.csv"
 CRITERIA_PATH = ROOT / "outputs" / "criteria.json"
+RUNS_DIR = ROOT / "runs"
 
 METRICS = ("thickness", "resistance")
 METRIC_KO = {"thickness": "두께", "resistance": "면저항"}
@@ -264,3 +270,256 @@ def threshold_rows(result: dict, crit: dict) -> pd.DataFrame:
                      "확정 기준(로그 3σ UCL)": ft["ucl"], "보류 하한": ft["hold_band"]["lower"],
                      "보류 상한": ft["hold_band"]["upper"], "사용 점수": result[m]["n_points_used"]})
     return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------------------
+# 화면 3: 에이전트 조사 기록 (runs/ 기록 재생, 검증기 직접 해 보기)
+# ---------------------------------------------------------------------------
+SUMMARY_SUFFIX = "_summary.json"
+EVAL_RUN_PREFIX = "agent_eval_"
+DEFAULT_RUN_ID = "agent_A_20261209-121937"          # 개발 실행 4회차
+BLOCKED_CASE_NAME = "validator_blocked_case_A.json"
+RUN_KIND_DEV = "개발 실행"
+RUN_KIND_EVAL = "평가 실행"
+REPLAY_BADGE = "기록 재생"
+REPLAY_NOTICE = "이 화면은 로컬에서 실행한 기록을 다시 보여 줍니다. 배포 앱에서 에이전트를 새로 실행하지 않습니다."
+AGENT_SAMPLE_NOTE = ("조사 대상 웨이퍼와 도구 결과의 웨이퍼 값은 가상 샘플 데이터입니다. "
+                     "판정 기준값은 실데이터로 정한 기준(criteria.json)입니다.")
+LIVE_BADGE = "지금 실행"
+LIVE_NOTICE = "이 부분은 기록 재생이 아니라 지금 실행됩니다"
+TRY_HELP = ("판정과 used_values는 기록 그대로 두고 본문(report_text)만 바꿔, 이 기록의 도구 결과로 "
+            "validate_report를 실행합니다.")
+BLOCKED_CASE_BADGE = "의도적으로 만든 시연 사례"
+BLOCKED_CASE_NOTICE = ("의도적으로 만든 시연 사례입니다. 에이전트가 쓴 보고서가 아니라, 검증을 통과한 기록의 "
+                       "보고서 숫자 하나를 일부러 바꿔 검증기가 막는지 보입니다.")
+OUTCOME_LEGACY = "기록 없음(재작성 루프 이전 기록)"
+SOURCE_FINAL = "최종 보고서"
+SOURCE_BLOCKED = "마지막 시도의 보고서(검증 차단. 담당자에게는 폴백 문구가 전달됨)"
+SOURCE_LEGACY = "REPORT_JSON(재작성 루프 이전 기록)"
+NONE_TEXT = "없음"
+PRIORITY_KO = {"high": "높음(먼저 검토)", "normal": "보통"}
+FINDING_KO = {   # 표시용 풀이. 태그와 쓰는 경우는 시스템 프롬프트의 findings 표를 따른다.
+    "repeat_position": "같은 위치 반복 이탈",
+    "conflicting_evidence": "도구 결과가 서로 다른 해석을 가리킴",
+    "rising_trend": "이웃 웨이퍼에서 증가 추세",
+    "single_outlier": "한 위치만 크게 튐",
+    "edge_pattern": "이탈 위치가 가장자리 정의 위치에 모임(가상 샘플 설계 기준)",
+    "equipment_warning_active": "장비 경고 켜짐",
+    "insufficient_data": "판단할 근거 부족",
+    "none": "해당 없음",
+}
+TOOL_TABLE_COLUMNS = ("순서", "시도", "도구", "고른 이유", "결과 요약")
+MISMATCH_COLUMNS = ("종류", "보고서 값", "가장 가까운 도구 값", "도구", "설명")
+
+
+def run_kind(run_id: str) -> str:
+    return RUN_KIND_EVAL if run_id.startswith(EVAL_RUN_PREFIX) else RUN_KIND_DEV
+
+
+def list_runs(runs_dir=None) -> list[dict]:
+    """runs/*_summary.json 목록. 개발 실행 먼저, 그다음 평가 실행(각각 이름 순). 파일 내용은 읽지 않는다."""
+    d = Path(runs_dir or RUNS_DIR)
+    rows = [{"run_id": p.name[:-len(SUMMARY_SUFFIX)], "path": p} for p in d.glob("*" + SUMMARY_SUFFIX)]
+    for r in rows:
+        r["kind"] = run_kind(r["run_id"])
+    return sorted(rows, key=lambda r: (r["kind"] != RUN_KIND_DEV, r["run_id"]))
+
+
+def run_option_label(run: dict) -> str:
+    return f"{run['kind']} · {run['run_id']}"
+
+
+def default_run_index(runs: list[dict]) -> int:
+    """기본 선택: 개발 실행 4회차. 목록에 없으면 첫 항목."""
+    ids = [r["run_id"] for r in runs]
+    return ids.index(DEFAULT_RUN_ID) if DEFAULT_RUN_ID in ids else 0
+
+
+def load_run(path) -> dict:
+    """실행 요약 하나. 평가가 도는 중이면 쓰는 중인 파일일 수 있어, JSON 오류(ValueError)는 부른 쪽이 처리한다."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("실행 요약이 JSON 객체가 아님")
+    return data
+
+
+def _time_text(s) -> str:
+    try:
+        return datetime.fromisoformat(s).strftime("%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return str(s) if s else NONE_TEXT
+
+
+def _duration_text(sec) -> str:
+    if not isinstance(sec, (int, float)) or isinstance(sec, bool):
+        return NONE_TEXT
+    if sec < 60:
+        return f"{sec:.1f}초"
+    m, s = divmod(int(round(sec)), 60)
+    return f"{m}분 {s}초"
+
+
+def run_header(summary: dict, run_id: str) -> dict:
+    attempts = summary.get("attempts") or []
+    return {"run_id": run_id, "kind": run_kind(run_id), "wafer_id": summary.get("wafer_id"),
+            "label": summary.get("label"), "run_at": _time_text(summary.get("run_at")),
+            "duration": _duration_text(summary.get("duration_sec")),
+            "validation_outcome": summary.get("validation_outcome") or OUTCOME_LEGACY,
+            "attempt_count": len(attempts) or 1}
+
+
+def _value_text(x) -> str:
+    return NONE_TEXT if x is None else str(x)
+
+
+def _join(xs) -> str:
+    xs = [str(x) for x in (xs or [])]
+    return ", ".join(xs) if xs else NONE_TEXT
+
+
+def _str_list(x) -> list[str]:
+    return [str(v) for v in x] if isinstance(x, list) else []
+
+
+def _metric_pair(d, fn) -> str:
+    d = d if isinstance(d, dict) else {}
+    return ", ".join(f"{METRIC_KO[m]} {fn(d.get(m))}" for m in METRICS)
+
+
+def _repeat_text(xs) -> str:
+    return _join(f"위치 {x.get('position')}({x.get('count')}장)" for x in (xs or []) if isinstance(x, dict))
+
+
+def tool_result_summary(call: dict) -> str:
+    """도구 결과 한 줄 요약(판정·위치·문서 위주). 값은 기록에 있는 그대로 옮기고 새로 계산하지 않는다."""
+    r = call.get("result")
+    if isinstance(r, dict) and "error" in r:
+        return "오류: " + str(r["error"])[:200]
+    if call.get("is_error"):
+        return "오류: " + str(r)[:200]
+    if not isinstance(r, dict):
+        return "결과 없음" if r is None else "JSON이 아닌 결과: " + str(r)[:200]
+    tool = call.get("tool")
+    if tool == "get_judgement":
+        return (f"웨이퍼 판정 {r.get('wafer_decision')} · "
+                + _metric_pair(r.get("metrics"), lambda x: (x or {}).get("decision"))
+                + f" · 사람 확인 {_join(r.get('human_checkpoints'))}"
+                + f" · 장비 경고 {'있음' if r.get('equipment_warning') else '없음'}")
+    if tool == "get_position_pattern":
+        thr = r.get("z_outlier_threshold")
+        head = f"|z| ≥ {thr:g} 위치: " if isinstance(thr, (int, float)) else "이탈 위치: "
+        return (head + _metric_pair(r.get("outlier_positions"), _join)
+                + f" · 두 지표 같은 위치 {_join(r.get('co_outlier_positions'))}"
+                + " · 결측 위치: " + _metric_pair(r.get("missing_positions"), _join))
+    if tool == "get_neighbor_trend":
+        return (f"직전 웨이퍼 {r.get('n_previous_found')}장(요청 {r.get('n_requested')}) · 반복 이탈: "
+                + _metric_pair(r.get("repeat_positions"), _repeat_text)
+                + " · 연속 증가: " + _metric_pair(r.get("consecutive_rise_count"), _value_text))
+    if tool == "get_equipment_profile":
+        real = r.get("real_data_criteria") or {}
+        syn = r.get("synthetic_sample") or {}
+        counts = {k: v for k, v in (syn.get("wafer_decision_counts") or {}).items() if v}
+        real_text = ("실데이터 장비 기록 없음" if not real.get("found")
+                     else f"실데이터 장비 경고 {'있음' if real.get('warning') else '없음'}")
+        return (f"{r.get('equipment')} · {real_text} · 가상 샘플 {syn.get('n_wafers')}장 판정: "
+                + _join(f"{k} {v}" for k, v in counts.items()))
+    if tool == "search_process_docs":
+        docs = [d for d in (r.get("results") or []) if isinstance(d, dict)]
+        return f"검색어 '{r.get('query')}' → " + _join(f"{d.get('doc_id')} {d.get('title')}" for d in docs)
+    return "필드: " + _join(k for k in r if k not in ("tool", "reason"))
+
+
+def attempt_text(n) -> str:
+    n = n or 1
+    return "1차" if n == 1 else f"{n}차(재작성 {n - 1}회째)"
+
+
+def tool_call_rows(summary: dict) -> list[dict]:
+    """도구 호출 표. 재작성 시도에서 부른 호출은 '시도'에 시도 번호가 나온다. 'result'는 원본 JSON(표에는 안 넣음)."""
+    rows = []
+    for c in summary.get("tool_calls") or []:
+        rows.append({"순서": c.get("order"), "시도": attempt_text(c.get("attempt")),
+                     "도구": c.get("tool") or "(허용 밖 명령)", "고른 이유": c.get("reason") or NONE_TEXT,
+                     "결과 요약": tool_result_summary(c), "result": c.get("result")})
+    return rows
+
+
+def mismatch_rows(mismatches) -> list[dict]:
+    """검증 불일치를 표 행으로: 종류, 보고서 값, 가장 가까운 도구 값, 도구, 설명."""
+    return [{"종류": ra.MISMATCH_KIND_KO.get(m.get("kind"), str(m.get("kind"))),
+             "보고서 값": _value_text(m.get("text_value")),
+             "가장 가까운 도구 값": _value_text(m.get("nearest_tool_value")),
+             "도구": _value_text(m.get("tool")), "설명": _value_text(m.get("detail"))}
+            for m in (mismatches or [])]
+
+
+def attempt_row(a: dict) -> dict:
+    v = a.get("validation") or {}
+    return {"attempt": a.get("attempt"), "kind": "첫 시도" if a.get("kind") == "first" else "재작성",
+            "passed": bool(v.get("passed")), "mismatches": mismatch_rows(v.get("mismatches")),
+            "parse_error": a.get("report_parse_error"),
+            "tools_added": [t.get("tool") for t in (a.get("tool_calls_added") or [])]}
+
+
+def report_view(summary: dict) -> dict:
+    """화면 3 '최종 보고서'. 최종 차단이면 담당자에게 간 폴백 문구와 함께 마지막 시도의 보고서를 보인다."""
+    outcome = summary.get("validation_outcome")
+    attempts = summary.get("attempts") or []
+    blocked = outcome == ra.OUTCOME_BLOCKED
+    if blocked:
+        report = attempts[-1].get("report_json") if attempts else summary.get("report_json")
+        source = SOURCE_BLOCKED
+    elif "final_report" in summary:
+        report, source = summary.get("final_report"), SOURCE_FINAL
+    else:
+        report, source = summary.get("report_json"), SOURCE_LEGACY
+    report = report if isinstance(report, dict) else None
+    rep = report or {}
+    jc = ra.judgement_check(summary.get("tool_calls") or [], report, summary.get("wafer_id"))
+    findings = rep.get("findings") if isinstance(rep.get("findings"), list) else []
+    priority = rep.get("review_priority")
+    return {
+        "report": report, "source": source, "blocked": blocked,
+        "final_text": summary.get("final_report") if blocked else None,
+        "parse_error": summary.get("report_parse_error"),
+        "validation_outcome": outcome,
+        "judgement": {"tool": jc["get_judgement"], "call_order": jc["get_judgement_call_order"],
+                      "report": jc["report_json"], "same": jc["judgement_unchanged"]},
+        "findings": [(str(f), FINDING_KO.get(f, "허용 목록에 없는 태그")) for f in findings],
+        "review_priority": PRIORITY_KO.get(priority, _value_text(priority)),
+        "cause_candidates": _str_list(rep.get("cause_candidates")),
+        "citations": _str_list(rep.get("citations")),
+        "report_text": rep.get("report_text") if isinstance(rep.get("report_text"), str) else "",
+        "attempts": [attempt_row(a) for a in attempts],
+    }
+
+
+def try_validator(summary: dict, report_text: str) -> dict:
+    """'검증기 직접 해 보기': 화면의 보고서에서 본문만 바꿔 이 기록의 도구 결과로 validate_report 를 지금 실행한다."""
+    base = report_view(summary)["report"]
+    if base is None:
+        raise ValueError("이 기록에는 해석된 REPORT_JSON이 없어 검증할 수 없음")
+    res = vr.validate_report({**base, "report_text": report_text}, summary.get("tool_calls") or [])
+    return {"passed": bool(res["passed"]), "mismatches": mismatch_rows(res["mismatches"]),
+            "fallback": None if res["passed"] else vr.FALLBACK_MESSAGE, "report_text": report_text}
+
+
+def load_blocked_case(runs_dir=None) -> dict | None:
+    p = Path(runs_dir or RUNS_DIR) / BLOCKED_CASE_NAME
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+
+def blocked_case_view(case: dict) -> dict:
+    """차단 시연 사례: 바꾼 값(원래 값 → 바꾼 값)과 차단 결과. 파일에 적힌 내용을 그대로 옮긴다."""
+    changes = [{"원래 값 → 바꾼 값": f"{c.get('original_text_value')} → {c.get('written_value')}",
+                "도구": _value_text(c.get("tool")), "호출 순서": _value_text(c.get("call_order")),
+                "도구 결과 필드": _value_text(c.get("field_path")), "도구 값": _value_text(c.get("original_value"))}
+               for c in (case.get("changes") or [])]
+    inj = case.get("injected_change") or {}
+    return {"note": case.get("note"), "base_run": case.get("base_run"), "wafer_id": case.get("wafer_id"),
+            "created_at": _time_text(case.get("created_at")), "changes": changes,
+            "excerpt_before": inj.get("excerpt_before"), "excerpt_after": inj.get("excerpt_after"),
+            "original_passed": bool((case.get("original_result") or {}).get("passed")),
+            "blocked": bool(case.get("blocked")),
+            "mismatches": mismatch_rows((case.get("blocked_result") or {}).get("mismatches")),
+            "fallback": case.get("fallback_message")}
