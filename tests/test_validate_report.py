@@ -390,5 +390,24 @@ def test_validate_dev_runs(tmp_path):
     assert "개발 실행 기록" in vdr.NOTE
 
 
+def test_validate_dev_runs_finds_records(tmp_path):
+    """실행 ID 를 고정하지 않고 agent_A_*_summary.json 을 모두 찾아 run_at 순서로 검증한다."""
+    with pytest.raises(FileNotFoundError):
+        vdr.find_runs(tmp_path)
+    _write_summary(tmp_path / "agent_A_20261209-120000_summary.json", "2026-12-09T12:00:00+09:00", "두께 B 0.3976.")
+    _write_summary(tmp_path / "agent_A_20261209-100000_summary.json", "2026-12-09T10:00:00+09:00", "1) 두께 B 0.3976.")
+    _write_summary(tmp_path / "agent_B_20261209-110000_summary.json", "2026-12-09T11:00:00+09:00", "두께 B 0.3976.")
+    (tmp_path / "validator_dev_runs_A.json").write_text("{}", encoding="utf-8")
+    assert vdr.find_runs(tmp_path) == ["agent_A_20261209-100000", "agent_A_20261209-120000"]
+    runs = vdr.validate_runs(tmp_path)
+    assert [(r["run_id"], r["passed"]) for r in runs] == [("agent_A_20261209-100000", False),
+                                                          ("agent_A_20261209-120000", True)]
+
+
+def test_dev_runs_script_has_no_fixed_run_ids():
+    src = (ROOT / "scripts" / "validate_dev_runs.py").read_text(encoding="utf-8")
+    assert not hasattr(vdr, "DEV_RUNS") and "agent_A_2026" not in src
+
+
 def test_dev_runs_script_does_not_name_answer_file():
     assert "truth" not in (ROOT / "scripts" / "validate_dev_runs.py").read_text(encoding="utf-8").lower()
