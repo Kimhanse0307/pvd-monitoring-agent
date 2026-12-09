@@ -56,6 +56,8 @@ EXPECTED_DECISION = {
 HOLD_TARGET_CASES = ("borderline", "missing_fail", "measurement_suspect", "repeat_spike")
 EQUIP_WARN_P = f"P{round(pc.EQF_WARN_QUANTILE * 100, 6):g}"   # 장비 점검 주의 기준 분위수 표기(P95), 상수에서 읽음
 REPORT_DRAFT_NOTE = "이 화면에는 보고서 초안을 표시하지 않습니다. 에이전트 조사 기록은 화면 3에서 볼 수 있습니다."
+SIDEBAR_NOTE = ("판정: pvd_core.judge_wafer (통계 기준). 배포 앱은 LLM을 직접 부르지 않습니다. "
+                "에이전트 조사는 로컬 실행 기록을 재생합니다(화면 3).")
 DEMO_BUTTONS = (("기준 초과", "anomaly_edge"), ("경계", "borderline"),
                 ("결측", "missing_fail"), ("측정 오류 의심", "measurement_suspect"))
 
@@ -319,6 +321,24 @@ def decision_ko(decision) -> str:
     return DECISION_KO.get(decision, str(decision))
 
 
+_CHECKPOINT_ID = re.compile(r"^(H\d+)\b")
+
+
+def checkpoint_short(checkpoints) -> list[str]:
+    """사람 확인 지점의 짧은 표기: 'H4 측정 오류/장비 문제 판단' → 'H4'. H 번호가 없으면 문장 그대로."""
+    out = []
+    for c in checkpoints or []:
+        m = _CHECKPOINT_ID.match(str(c))
+        out.append(m.group(1) if m else str(c))
+    return out
+
+
+def verdict_text(decision, checkpoints) -> str:
+    """화면 2 맨 위 판정 표시: 한국어 이름 + 사람 확인 지점(예: '측정 오류 의심 보류 · H4'). 지점이 없으면 이름만."""
+    short = checkpoint_short(checkpoints)
+    return decision_ko(decision) + (" · " + ", ".join(short) if short else "")
+
+
 def threshold_rows(result: dict, crit: dict) -> pd.DataFrame:
     rows = []
     for m in METRICS:
@@ -396,6 +416,44 @@ def list_runs(runs_dir=None) -> list[dict]:
     for r in rows:
         r["kind"] = run_kind(r["run_id"])
     return sorted(rows, key=lambda r: (RUN_KIND_ORDER.index(r["kind"]), r["run_id"]))
+
+
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|<>~$:])")
+SECTION_MARK = "■"
+SECTION_TITLE_MAX = 60          # '■ 소제목: 내용'에서 콜론까지가 이보다 길면 소제목으로 보지 않는다
+_SECTION_SPLIT = re.compile(r"(?m)^[ \t]*■[ \t]*")
+_TITLE_END = re.compile(r":(?=\s|$)")    # 소제목 끝 콜론: 뒤가 공백이나 줄 끝(14:46, https:// 의 콜론은 아님)
+
+
+def md_escape(text) -> str:
+    """에이전트 문장 등을 st.markdown 에 그대로 보이게(마크다운·수식·이모지 기호를 이스케이프)."""
+    return _MD_SPECIAL.sub(r"\\\1", str(text))
+
+
+def report_sections(text: str) -> dict:
+    """보고서 본문을 '■'로 시작하는 줄마다 나눈다. 문장은 바꾸지 않는다.
+    반환: intro(첫 ■ 앞의 글), sections([{title, body}]). title 은 ■ 뒤 첫 줄에서
+    공백·줄 끝이 뒤따르는 첫 콜론 앞 구절(없거나 길면 None). ■ 가 없으면 intro 에 본문 전체."""
+    parts = _SECTION_SPLIT.split(text or "")
+    sections = []
+    for p in parts[1:]:
+        p = p.strip()
+        end = _TITLE_END.search(p.split("\n", 1)[0])
+        i = end.start() if end else -1
+        if 0 < i <= SECTION_TITLE_MAX:
+            sections.append({"title": p[:i].strip(), "body": p[i + 1:].strip()})
+        else:
+            sections.append({"title": None, "body": p})
+    return {"intro": parts[0].strip(), "sections": sections}
+
+
+def outcome_color(outcome) -> str:
+    """검증 결과 색: 통과(1차 통과, 재작성 후 통과)=초록, 최종 차단=빨강, 기록 없음 등=회색."""
+    if outcome == ra.OUTCOME_BLOCKED:
+        return "red"
+    if isinstance(outcome, str) and "통과" in outcome:
+        return "green"
+    return "gray"
 
 
 def run_count_text(runs: list[dict]) -> str:

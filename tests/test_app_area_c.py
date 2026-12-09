@@ -159,6 +159,7 @@ def test_area_c_on_page_1(monkeypatch, runs_dir):
     assert list(outcomes["1차 통과"]) == [1, 0, 0] and list(outcomes["최종 차단"]) == [0, 0, 0]
     assert {m.label: m.value for m in at.metric if m.label in al.EVAL_OUTCOME_COLUMNS} == {
         "1차 통과": "1건", "재작성 후 통과": "1건", "최종 차단": "0건"}
+    assert {m.label: m.value for m in at.metric}["실행"] == "4회"          # 영역 C 핵심 숫자(manifest 4회)
 
 
 def test_area_c_without_scores_file(monkeypatch, tmp_path):

@@ -396,12 +396,24 @@ def test_agent_page_texts():
 # ---------------------------------------------------------------------------
 # 화면 (Streamlit AppTest, 고정 기록만 담은 임시 runs 폴더)
 # ---------------------------------------------------------------------------
+def _plain(s) -> str:
+    """마크다운 이스케이프(\\( 등)를 뺀 글자. 앱은 에이전트·코드 문자열을 이스케이프해서 그린다."""
+    return re.sub(r"\\(.)", r"\1", str(s))
+
+
 def _page_texts(at) -> list[str]:
     out = []
     for kind in ("markdown", "caption", "info", "warning", "error", "success", "text", "header", "subheader"):
-        out += [str(e.value) for e in getattr(at, kind)]
+        out += [_plain(e.value) for e in getattr(at, kind)]
     out += [f"{m.label} {m.value}" for m in at.metric]
     return out
+
+
+def _card(at, key) -> tuple[str, str, list[str]]:
+    """요약 카드: (라벨, 값 마크다운, 설명들). 이스케이프는 뺀다."""
+    block = at.get_by_key(key)
+    captions = [_plain(c.value) for c in block.caption]
+    return captions[0], _plain(block.markdown[0].value), captions[1:]
 
 
 def _run_agent_page(monkeypatch, runs_dir):
@@ -421,13 +433,28 @@ def test_agent_page_replays_default_run(monkeypatch, fixed_runs):
     for needle in (al.REPLAY_NOTICE, al.REPLAY_BADGE, al.LIVE_NOTICE, al.BLOCKED_CASE_NOTICE, al.AGENT_SAMPLE_NOTE,
                    "가상 샘플 데이터", "실행 시각 2026-12-09 14:46:29", "소요 시간 1분 43초", f"실행 ID {RUN_EVAL_A1}",
                    "get_judgement 판정(호출 1) hold_measurement", "보고서 판정 hold_measurement",
-                   "검증 결과: 1차 통과", f"바탕 기록 {RUN_EVAL_A1}"):
+                   f"바탕 기록 {RUN_EVAL_A1}"):
         assert needle in joined, needle
     assert not [t for t in texts for w in BANNED if w in t]
+    # 맨 위 요약 카드 4개
+    assert _card(at, "card_judgement") == ("판정 유지", "#### :green-background[같음]", [])
+    assert "판정 유지: get_judgement 판정(호출 1) hold_measurement · 보고서 판정 hold_measurement" in texts
+    assert _card(at, "card_outcome") == ("검증 결과", "#### :green-background[1차 통과]", ["시도 1회"])
+    assert _card(at, "card_priority")[:2] == ("검토 우선순위", "#### " + al.PRIORITY_KO["high"])
+    assert _card(at, "card_tools")[:2] == ("도구 호출 수", "#### 6회")
+    # 도구 호출: 번호 단계마다 도구 이름, 고른 이유 전체 문장, 결과 요약 한 줄, 원본 JSON 펼침
+    calls = _summary(RUN_EVAL_A1)["tool_calls"]
+    for i, c in enumerate(calls, 1):
+        step = at.get_by_key(f"step_{RUN_EVAL_A1}_{i}")
+        assert _plain(step.markdown[0].value) == f"**{i}. {c['tool']}** · 1차"
+        assert [t.value for t in step.text] == [c["reason"]]
+        assert _plain(step.caption[0].value) == al.tool_result_summary(c)
+        assert len(step.json) == 1
     tables = [df.value for df in at.dataframe]
-    assert any(list(t.columns) == list(al.TOOL_TABLE_COLUMNS) and len(t) == 6 for t in tables)
+    assert not any(list(t.columns) == list(al.TOOL_TABLE_COLUMNS) for t in tables)    # 넓은 표는 없앰
     assert any("원래 값 → 바꾼 값" in t.columns and "0.3976 → 0.4776" in set(t["원래 값 → 바꾼 값"]) for t in tables)
     assert len(at.json) == 6                               # 도구 호출마다 원본 JSON
+    assert [t.label for t in at.tabs] == ["검증기 직접 해 보기", "차단 시연 사례"]
 
 
 def test_agent_page_try_validator_and_reset(monkeypatch, fixed_runs):
@@ -455,7 +482,7 @@ def _mismatch_tables(at):
 
 def test_agent_page_counts_and_blocked_case_display(monkeypatch, count_runs):
     at = _run_agent_page(monkeypatch, count_runs)
-    assert any(c.value == f"{COUNT_TEXT}. {al.RUN_KIND_HELP}" for c in at.caption)
+    assert any(_plain(c.value) == f"{COUNT_TEXT}. {al.RUN_KIND_HELP}" for c in at.caption)
     for key, value in (("excerpt_before", "0.3976"), ("excerpt_after", "0.4776")):
         (shown,) = [e.value for e in at.get_by_key(key).html]
         assert shown.startswith("<div>■ 지표별 근거: ") and f"<b>{value}</b>" in shown
@@ -491,5 +518,5 @@ def test_agent_page_other_run_and_unreadable_file(monkeypatch, fixed_runs):
     assert not at.exception
     assert any("기록을 읽지 못했습니다" in e.value for e in at.error)
     at.selectbox(key="agent_run").select(RUN_121937).run()
-    assert not at.exception and any(m.value == RUN_121937 for m in at.metric)
-    assert any("검증 결과: " + al.OUTCOME_LEGACY in m.value for m in at.markdown)
+    assert not at.exception and any(f"실행 ID {RUN_121937}" in c.value for c in at.caption)
+    assert _card(at, "card_outcome")[1] == f"#### :gray-background[{al.OUTCOME_LEGACY}]"

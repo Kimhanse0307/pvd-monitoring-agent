@@ -39,14 +39,23 @@ def _metric_values(at) -> dict:
 DECISION_KEYS = {"웨이퍼 판정": "decision_wafer", "두께 판정": "decision_thickness", "면저항 판정": "decision_resistance"}
 
 
+def _plain(s) -> str:
+    """마크다운 이스케이프(\\( 등)를 뺀 글자. 앱은 에이전트·코드 문자열을 이스케이프해서 그린다."""
+    return re.sub(r"\\(.)", r"\1", str(s))
+
+
 def _decision_codes(at) -> dict:
-    """화면 2 판정 칸: 라벨 → 코드명. 칸마다 라벨(작게), 한국어 이름(크게), 코드명(작게)이 이 순서로 있는지도 본다."""
+    """화면 2 판정 칸: 라벨 → 코드명. 칸마다 라벨(작게), 한국어 이름(크게, 마크다운 제목), 코드명(작게)이
+    이 순서로 있는지도 본다. 웨이퍼 판정 칸의 라벨 줄에는 웨이퍼 ID 등이 이어진다."""
     out = {}
     for label, key in DECISION_KEYS.items():
         block = at.get_by_key(key)
-        (small_label, small_code), (big,) = [c.value for c in block.caption], [s.value for s in block.subheader]
-        assert small_label == label and big == al.decision_ko(small_code)
-        out[label] = small_code
+        captions = [c.value for c in block.caption]
+        big = _plain(block.markdown[0].value)
+        code = captions[1]
+        assert captions[0].startswith(label), captions
+        assert big.startswith("#") and al.decision_ko(code) in big, big
+        out[label] = code
     return out
 
 
@@ -100,14 +109,23 @@ def test_demo_wafer_display_matches_judge_wafer(inputs, label):
 
 
 def test_detail_page_shows_korean_name_with_code(inputs):
-    """화면 2: 판정 칸은 한국어 이름(크게) + 코드명(작게), 배지는 한 줄 컨테이너, 표의 판정 칸은 한국어 이름과 코드."""
+    """화면 2: 맨 위 판정은 색 배지 하나(한국어 이름 · 사람 확인 지점, 코드명은 작게), 두께·면저항은 한국어 이름 카드,
+    사유·입력값은 카드 두 개, 기준값 표는 펼쳐 보기 안(판정 칸은 한국어 이름과 코드)."""
     wafers, crit, truth = inputs
     wid = al.demo_targets(truth)["측정 오류 의심"]
     at = _run_app(page="화면 2: 웨이퍼 상세", wafer=wid)
     assert _decision_codes(at)["웨이퍼 판정"] == "hold_measurement"
-    assert at.get_by_key("decision_wafer").subheader[0].value == "측정 오류 의심 보류"
+    top = at.get_by_key("decision_wafer")
+    assert _plain(top.markdown[0].value) == "### :orange-background[측정 오류 의심 보류 · H4]"
+    assert top.caption[0].value.startswith(f"웨이퍼 판정 · **{wid}** · ")
     badges = " ".join(m.value for m in at.get_by_key("detail_badges").markdown)
-    assert "측정 오류 의심 보류" in badges and "사람 검토 대상" in badges
+    assert "사람 검토 대상" in badges
+    reason = " ".join(m.value for m in at.get_by_key("card_reason").markdown)
+    assert "**판정 사유**" in reason and "**사람 확인 지점**" in reason and "H4 측정 오류/장비 문제 판단" in reason
+    assert "**사람이 확인할 입력값: 튄 점의 위치와 |z|, 그 점을 뺀 B**" in [
+        m.value for m in at.get_by_key("card_input").markdown]
+    (exp_label,) = [e.label for e in at.expander if "보류 구간" in e.label]
+    assert exp_label == "지표 B와 확정 기준, 보류 구간"
     (table,) = [df.value for df in at.dataframe if "판정 코드" in df.value.columns]   # 표는 key 로 못 찾아 열로 찾음
     exp = _direct_judge(wafers, crit, wid)
     assert list(table["판정 코드"]) == [exp[m]["decision"] for m in al.METRICS]
