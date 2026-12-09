@@ -17,6 +17,9 @@ pytest -q
   - `roles.json`은 이미 있으면 덮어쓰지 않는다. 덮어쓰려면 `--force`를 붙인다.
   - `roles.json`은 자동 제안이라 `confirmed=false`로 저장된다. 사람이 확인한 뒤 `true`로 바꾼다.
   - 실행할 때마다 `roles.json`에 누수 점검(`leakage_check`)을 한다.
+- `python scripts/sensitivity_training_outliers.py`: 보고용 민감도 분석이다. 학습 구간에서 원래 기준으로 hold_measurement인 웨이퍼를 빼고 같은 절차로 기준을 다시 만든 뒤 평가 구간 판정을 비교해 `outputs/sensitivity_training_outliers.md`·`.json`에 저장한다.
+  - `data/`와 `criteria.json`은 읽기만 하며, 채택 기준은 바꾸지 않는다.
+  - 먼저 원래 학습 구간으로 `criteria.json` 값이 재현되는지 확인하고, 재현되지 않으면 멈춘다.
 - Windows 콘솔에서 한글이 깨지면 `set PYTHONIOENCODING=utf-8`을 설정한다.
 
 ## 데모 앱 (스켈레톤, LLM 미연결)
@@ -38,6 +41,7 @@ streamlit run app.py
 | `pvd_core.py` | 함수 모음. 판정 규칙 상수는 파일 맨 위에 있다. |
 | `profile_data.py` | 실데이터 프로파일을 만들고 기준을 확정한다. |
 | `tests/test_criteria.py` | 합성 데이터로 판정 규칙을 검증한다. 합성 데이터는 메모리에서만 쓰고 `outputs/`에 쓰지 않는다. |
+| `tests/test_sensitivity_training_outliers.py` | 민감도 분석 스크립트의 기준 재계산 절차, 재현 확인, 고정 해석 문장을 메모리 합성 데이터로 검증한다. |
 | `make_sample.py` | 데모용 가상 샘플 200장을 `samples/`에 만든다. |
 | `app_logic.py` | 앱 표시용 데이터 구성(판정 호출, 요약 표, 성적표, 웨이퍼 상세). Streamlit에 의존하지 않는다. |
 | `app.py` | Streamlit 화면. |

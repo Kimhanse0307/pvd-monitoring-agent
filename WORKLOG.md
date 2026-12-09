@@ -813,3 +813,60 @@ claude는 실행하지 않았다. `.claude/settings.local.json`, `outputs/criter
 - 차단 시연 사례(`runs/validator_blocked_case_A.json`)의 바탕 실행 113355는 새 검증기에서도 통과하므로 다시 만들지 않았다.
 
 `python -m pytest -q`(작업 1까지): **255 passed** (250 − 2 + 7).
+
+## 2026-12-09 (11) 학습 구간 이상치 민감도 분석 (보고용)
+
+채택 기준(`outputs/criteria.json`)은 읽기만 했고 바꾸지 않았다. `data/`는 읽기만 했다. rule_fingerprint는 그대로다.
+
+### scripts/sensitivity_training_outliers.py
+
+1. 실데이터 md5가 `criteria.json` 기록과 같은지 확인한다. 학습/평가 구간 크기(3645/1563)도 같은지 확인한다.
+2. 재현 확인: 원래 학습 구간으로 같은 절차를 돌려 `criteria.json` 값과 비교한다. 다르면 멈추고 파일을 쓰지 않는다.
+   - 비교 항목: 지표별 position_stats mean·std, final_threshold ucl·log_mean·log_std, hold_band lower·upper, 학습+평가 실데이터 판정 분포.
+   - 결과: 15/15 항목 일치(상대 오차 1e-12 이내, 판정 분포는 정확히 일치).
+3. 원래 기준으로 학습 구간을 `judge_many`로 판정해 웨이퍼 판정이 hold_measurement인 웨이퍼를 뺀다.
+4. 남은 학습 구간으로 지표별 position_stats, 지표 B, 로그 3σ, `bootstrap_hold_band`(1,000회, 시드 42)를 다시 계산한다.
+   - 로그 3σ는 `threshold_check`의 log_3sigma 대안과 같은 식이다. `threshold_check`는 keep_3sigma이면 대안을 계산하지 않아서 같은 식을 함수로 두었다.
+   - 테스트로 `threshold_check` 결과와 같은지 확인했다.
+5. 평가 구간을 원래 기준과 다시 만든 기준으로 각각 `judge_many` 판정한다.
+
+정한 것(지시에 없던 부분):
+- 'hold_measurement인 웨이퍼'는 웨이퍼 판정(wafer_decision) 기준으로 봤다.
+- 제외는 한 번만 했다(반복 제외 없음).
+- 장비 경고(equipment_check_final)는 다시 계산하지 않았다. 웨이퍼 판정에는 쓰이지 않는다.
+- 판정이 바뀐 웨이퍼의 ID도 기록했다.
+
+### 결과 (`outputs/sensitivity_training_outliers.md`, `.json`)
+
+- 뺀 웨이퍼: 26장(학습 3645장 → 3619장).
+  - 장비별: equipment_3 3, equipment_5 7, equipment_6 6, equipment_8 2, equipment_10 7, equipment_16 1.
+  - 학습 26장과 평가 5장을 합친 31장은 `criteria.json`의 전체 hold_measurement 31장과 같다.
+
+| 지표 | 항목 | 원래 | 다시 계산 |
+|---|---|---|---|
+| 두께 | UCL | 1.700969 | 1.711826 |
+| 두께 | 보류 구간 | [1.657894, 1.745724] | [1.665024, 1.753416] |
+| 면저항 | UCL | 1.575789 | 1.626618 |
+| 면저항 | 보류 구간 | [1.539271, 1.618674] | [1.586371, 1.667056] |
+
+| 평가 구간 웨이퍼 판정 (1563장) | 원래 | 다시 계산 |
+|---|---|---|
+| anomaly | 0 | 0 |
+| hold_borderline | 0 | 0 |
+| hold_measurement | 5 | 7 |
+| hold_missing | 0 | 0 |
+| normal | 1558 | 1556 |
+
+- 바뀐 판정: normal → hold_measurement 2장(V6F02JK301, V6G0265L21). 두 장 모두 면저항 지표에서 바뀌었다.
+- 해석(고정 문장): 학습 구간의 측정 오류 의심 웨이퍼는 실데이터 자동 이상 0장이라는 결론을 바꾸지 않았다.
+
+### 테스트 (6개, 메모리 합성 데이터)
+
+- 고정 해석 문장 두 가지.
+- 로그 3σ가 `threshold_check` 대안과 같음.
+- 기준 재계산이 `position_stats`·`bootstrap_hold_band`와 같은 절차이고 입력을 바꾸지 않음.
+- 제외하면 학습 행 수가 줄어듦.
+- 재현 확인이 다른 항목을 정확히 짚음.
+- 스크립트가 자기 결과 파일만 씀.
+
+`python -m pytest -q`: **261 passed** (255 + 6).

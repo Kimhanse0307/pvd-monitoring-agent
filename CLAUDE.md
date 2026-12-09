@@ -21,6 +21,7 @@ pytest tests/test_criteria.py::test_same_scale_selects_A -q   # 단일 테스트
 streamlit run app.py                         # 데모 앱 (가상 샘플 + criteria.json)
 python agent_tools.py get_neighbor_trend --wafer S0119 --n 5 --reason "이웃 추이 확인"   # 에이전트 도구 (UTF-8 JSON 한 개 출력, --reason 필수)
 python run_agent.py --wafer <ID> --label <라벨>                  # 에이전트 실행 (claude CLI, 유료). 기록은 runs/
+python scripts/sensitivity_training_outliers.py   # 보고용 민감도 분석 (학습 구간 hold_measurement 제외 후 기준 재계산). 채택 기준은 바꾸지 않음
 ```
 
 Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="utf-8"`, CMD는 `set PYTHONIOENCODING=utf-8`을 설정한다.

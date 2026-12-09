@@ -1,0 +1,233 @@
+{
+  "note": "보고용 민감도 분석. 채택한 기준(outputs/criteria.json)은 바꾸지 않는다.",
+  "created_at": "2026-12-09T13:50:05+09:00",
+  "criteria_rule_fingerprint": "5367eb1e5370",
+  "train_window": "runstart 시간순 앞 70%",
+  "procedure": {
+    "exclude": "원래 기준으로 학습 구간을 judge_many 로 판정해 wafer_decision == hold_measurement 인 웨이퍼를 뺌",
+    "rebuild": "남은 학습 구간으로 지표별 position_stats, 지표 B, 로그 3σ(UCL = exp(log_mean + 3×log_std)), bootstrap_hold_band(1000회, 시드 42)",
+    "judge": "평가 구간을 원래 기준과 다시 만든 기준으로 각각 judge_many 판정"
+  },
+  "reproduction_check": {
+    "passed": true,
+    "items": {
+      "thickness.position_stats.mean": true,
+      "thickness.position_stats.std": true,
+      "thickness.final_threshold.ucl": true,
+      "thickness.final_threshold.log_mean": true,
+      "thickness.final_threshold.log_std": true,
+      "thickness.hold_band.lower": true,
+      "thickness.hold_band.upper": true,
+      "resistance.position_stats.mean": true,
+      "resistance.position_stats.std": true,
+      "resistance.final_threshold.ucl": true,
+      "resistance.final_threshold.log_mean": true,
+      "resistance.final_threshold.log_std": true,
+      "resistance.hold_band.lower": true,
+      "resistance.hold_band.upper": true,
+      "real_data_judgement.wafer_decision.counts": true
+    }
+  },
+  "excluded": {
+    "n": 26,
+    "by_equipment": {
+      "equipment_3": 3,
+      "equipment_5": 7,
+      "equipment_6": 6,
+      "equipment_8": 2,
+      "equipment_10": 7,
+      "equipment_16": 1
+    },
+    "wafer_ids": [
+      "V625043614",
+      "V625393713",
+      "V625759719",
+      "V636334513",
+      "V636378723",
+      "V6F02ETT01",
+      "V6F02ETT02",
+      "V6F02ETT15",
+      "V636030913",
+      "V636419101",
+      "V636419102",
+      "V636385509",
+      "V625107918",
+      "V625046411",
+      "V636338023",
+      "V636187302",
+      "V636166803",
+      "V6F02FW801",
+      "V6F02FW802",
+      "V6F02G0G09",
+      "V625343413",
+      "V6F02GHT07",
+      "V6F02GHT08",
+      "V6F02GUR17",
+      "V6F02GWW12",
+      "V6F02J2U19"
+    ]
+  },
+  "n_train_original": 3645,
+  "n_train_recomputed": 3619,
+  "n_test": 1563,
+  "thresholds": {
+    "thickness": {
+      "original": {
+        "ucl": 1.700968731434508,
+        "log_mean": -0.6331934903987089,
+        "log_std": 0.38813047372762244,
+        "hold_band_lower": 1.6578940694390965,
+        "hold_band_upper": 1.7457240593006131,
+        "n_train": 3645
+      },
+      "recomputed": {
+        "ucl": 1.7118259371298943,
+        "log_mean": -0.6243535852274793,
+        "log_std": 0.3873047285136154,
+        "hold_band_lower": 1.6650242108074307,
+        "hold_band_upper": 1.7534159697271852,
+        "n_train": 3619
+      }
+    },
+    "resistance": {
+      "original": {
+        "ucl": 1.5757894030846082,
+        "log_mean": -0.6735633685302894,
+        "log_std": 0.3761065745175478,
+        "hold_band_lower": 1.5392709553934159,
+        "hold_band_upper": 1.6186735972062718,
+        "n_train": 3645
+      },
+      "recomputed": {
+        "ucl": 1.626618427449129,
+        "log_mean": -0.632267434055229,
+        "log_std": 0.37292356985192215,
+        "hold_band_lower": 1.5863708126760596,
+        "hold_band_upper": 1.6670557249459,
+        "n_train": 3619
+      }
+    }
+  },
+  "evaluation_judgement": {
+    "original": {
+      "n": 1563,
+      "wafer_decision": {
+        "counts": {
+          "anomaly": 0,
+          "hold_borderline": 0,
+          "hold_measurement": 5,
+          "hold_missing": 0,
+          "normal": 1558
+        },
+        "ratios": {
+          "anomaly": 0.0,
+          "hold_borderline": 0.0,
+          "hold_measurement": 0.003198976327575176,
+          "hold_missing": 0.0,
+          "normal": 0.9968010236724248
+        }
+      },
+      "thickness": {
+        "counts": {
+          "anomaly": 0,
+          "hold_borderline": 0,
+          "hold_measurement": 0,
+          "hold_missing": 0,
+          "normal": 1563
+        }
+      },
+      "resistance": {
+        "counts": {
+          "anomaly": 0,
+          "hold_borderline": 0,
+          "hold_measurement": 5,
+          "hold_missing": 0,
+          "normal": 1558
+        }
+      },
+      "hold_measurement_by_equipment": {
+        "equipment_1": 1,
+        "equipment_10": 1,
+        "equipment_12": 1,
+        "equipment_14": 1,
+        "equipment_15": 1
+      }
+    },
+    "recomputed": {
+      "n": 1563,
+      "wafer_decision": {
+        "counts": {
+          "anomaly": 0,
+          "hold_borderline": 0,
+          "hold_measurement": 7,
+          "hold_missing": 0,
+          "normal": 1556
+        },
+        "ratios": {
+          "anomaly": 0.0,
+          "hold_borderline": 0.0,
+          "hold_measurement": 0.004478566858605247,
+          "hold_missing": 0.0,
+          "normal": 0.9955214331413947
+        }
+      },
+      "thickness": {
+        "counts": {
+          "anomaly": 0,
+          "hold_borderline": 0,
+          "hold_measurement": 0,
+          "hold_missing": 0,
+          "normal": 1563
+        }
+      },
+      "resistance": {
+        "counts": {
+          "anomaly": 0,
+          "hold_borderline": 0,
+          "hold_measurement": 7,
+          "hold_missing": 0,
+          "normal": 1556
+        }
+      },
+      "hold_measurement_by_equipment": {
+        "equipment_1": 1,
+        "equipment_2": 1,
+        "equipment_8": 1,
+        "equipment_10": 1,
+        "equipment_12": 1,
+        "equipment_14": 1,
+        "equipment_15": 1
+      }
+    },
+    "changed_wafer_decision": {
+      "normal -> hold_measurement": 2
+    },
+    "changed_wafers": [
+      {
+        "wafer_id": "V6F02JK301",
+        "original": "normal",
+        "recomputed": "hold_measurement"
+      },
+      {
+        "wafer_id": "V6G0265L21",
+        "original": "normal",
+        "recomputed": "hold_measurement"
+      }
+    ]
+  },
+  "anomaly": {
+    "original": 0,
+    "recomputed": 0,
+    "original_wafer_ids": [],
+    "recomputed_wafer_ids": []
+  },
+  "interpretation": "학습 구간의 측정 오류 의심 웨이퍼는 실데이터 자동 이상 0장이라는 결론을 바꾸지 않았다.",
+  "scope_notes": [
+    "제외 대상 = 원래 기준으로 학습 구간을 판정했을 때 웨이퍼 판정(wafer_decision)이 hold_measurement 인 웨이퍼.",
+    "제외는 한 번만 했다(다시 만든 기준으로 학습 구간을 다시 판정해 반복 제외하지 않았다).",
+    "다시 판정한 범위는 평가 구간뿐이다.",
+    "장비 경고(equipment_check_final)는 다시 계산하지 않았다. 웨이퍼 판정(wafer_decision)에는 쓰이지 않는다.",
+    "지표 B와 기준값은 스케일 여부 미확정 값이라 절대값을 해석하지 않는다."
+  ],
+  "source": "데이터 출처: Mević, Laber & Krivić (2025), https://doi.org/10.3233/FAIA251482 ; Zenodo DOI 10.5281/zenodo.23442538 (CC BY 4.0)"
+}
