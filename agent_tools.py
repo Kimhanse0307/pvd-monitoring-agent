@@ -43,6 +43,11 @@ NEIGHBOR_N_DEFAULT = 5
 NEIGHBOR_N_MAX = 20
 SEARCH_K_DEFAULT = 3
 SEARCH_K_MAX = 10
+# 점수에서 빼는 조사·어미 bigram
+SEARCH_STOP_BIGRAMS = frozenset({
+    "에서", "으로", "에게", "부터", "까지", "이다", "한다", "하는", "하다", "있다", "된다", "이나", "거나",
+    "하지", "않는", "는다",
+})
 
 # 출력 주석 (도구 출력에 그대로 넣는다)
 EDGE_DEFINITION = {
@@ -361,9 +366,15 @@ def _parse_doc(text: str) -> dict:
 
 
 def _bigrams(text: str) -> set:
-    """공백·문장부호를 지운(글자·숫자만 남긴) 소문자 문자열의 두 글자 단위 집합."""
-    s = "".join(ch for ch in text.lower() if ch.isalnum())
-    return {s[i:i + 2] for i in range(len(s) - 1)}
+    """띄어쓰기로 나눈 어절마다 문장부호를 지우고(글자·숫자만) 만든 두 글자 단위 집합.
+
+    어절을 넘는 bigram 은 만들지 않고, SEARCH_STOP_BIGRAMS 는 뺀다.
+    """
+    out = set()
+    for word in text.lower().split():
+        s = "".join(ch for ch in word if ch.isalnum())
+        out |= {s[i:i + 2] for i in range(len(s) - 1)}
+    return out - SEARCH_STOP_BIGRAMS
 
 
 def _doc_bigrams(d: dict) -> set:
@@ -390,8 +401,9 @@ def search_process_docs(query: str, k: int = SEARCH_K_DEFAULT) -> dict:
         "query": query,
         "k": k,
         "query_bigrams": sorted(q),
-        "scoring": ("검색어와 문서(제목·요약·쓰임·확인할 것)에서 공백·문장부호를 지운 뒤 두 글자 단위(bigram) "
-                    "집합의 교집합 크기. 점수 0 문서 제외, 동점은 문서 ID 순"),
+        "scoring": ("검색어와 문서(제목·요약·쓰임·확인할 것)를 띄어쓰기로 나눈 어절 안에서만 문장부호를 지우고 "
+                    "두 글자 단위(bigram) 집합을 만든 뒤, 조사·어미 bigram(SEARCH_STOP_BIGRAMS)을 빼고 "
+                    "교집합 크기를 점수로 씀. 점수 0 문서 제외, 동점은 문서 ID 순"),
         "results": hits[:k],
     }
 

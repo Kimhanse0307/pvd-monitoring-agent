@@ -301,3 +301,116 @@ test_agent_tools가 확인하는 것:
 
 1. bigram 방식에서는 '에서', '으로', '않는'처럼 조사나 어미에서 나온 bigram도 점수에 들어간다. 그래서 '가장자리에서'의 3위가 '에서' 하나로 걸린 DOC-03이고, '재측정이 필요한지'에서는 '보정이 필요하다'와 겹친 DOC-02가 DOC-04보다 앞선다. 조사 bigram을 뺄지는 사람이 정해야 한다(이번에는 지시대로 교집합 크기만 썼다).
 2. `edge_positions` 필드를 없애고 `edge_definition`으로 대체한 것이 괜찮은지 확인해야 한다.
+
+## 2026-12-09 (4) 에이전트 실행 준비: 문서 검색 보완, 시스템 프롬프트, 실행기
+
+이번 작업은 실행 준비까지다. 에이전트 실행(claude 호출)은 하지 않았고, 작업 1의 옵션 확인을 위해 `claude --help`와 `claude --version`만 실행했다. `criteria.json`, `data/`, `.claude/settings.local.json`은 바꾸지 않았고, rule_fingerprint는 5367eb1e5370 그대로다. push는 하지 않았다. 시작 전 상태: `git status` 깨끗(마지막 커밋 ad10dac), `pytest -q` 69 passed.
+
+### 작업 0. search_process_docs 점수 보완
+
+- bigram은 검색어와 문서 모두 띄어쓰기로 나눈 어절 안에서만 만든다. 어절을 넘는 bigram(예: '재측정이 필요한지'의 '이필')은 만들지 않는다.
+- 조사·어미 bigram 16개를 점수에서 뺀다. 목록은 모듈 상단 상수 `SEARCH_STOP_BIGRAMS`로 고정했다: 에서, 으로, 에게, 부터, 까지, 이다, 한다, 하는, 하다, 있다, 된다, 이나, 거나, 하지, 않는, 는다.
+- 출력의 `scoring` 설명문을 새 방식에 맞게 고쳤다.
+- 테스트 3개를 추가했다. 상수 목록 확인, 어절을 넘는 bigram이 없는지 확인, '가장자리에서'의 결과에 '에서'만으로 걸린 문서가 없는지 확인이다.
+- 테스트 안의 독립 계산 함수 `_bigram_set`을 새 정의(어절 단위, 조사·어미 제외)로 바꿨다. 사양이 바뀐 데 따른 것이며 기대값을 결과에 맞춘 것은 아니다. 기존 검색 테스트는 모두 통과한다.
+
+| 검색어 | 1 | 2 | 3 |
+|---|---|---|---|
+| 가장자리에서 | DOC-01 (3: 가장·자리·장자) | DOC-02 (3: 가장·자리·장자) | 없음 |
+| 재측정이 필요한지 | DOC-02 (4: 재측·정이·측정·필요) | DOC-04 (2: 재측·측정) | DOC-05 (1: 측정) |
+| 연속으로 상승 | DOC-03 (1: 연속) | 없음 | 없음 |
+
+### 작업 1. claude 옵션 확인 (Claude Code 2.1.337)
+
+| 지시한 옵션 | 확인 결과 | 쓴 이름 |
+|---|---|---|
+| `-p` | help에 `-p, --print` 있음 | `-p` |
+| `--output-format stream-json` | help에 있음 (text, json, stream-json) | 그대로 |
+| `--verbose` | help에 있음 | 그대로 |
+| `--allowedTools` | help에 있음 (별칭 `--allowed-tools`) | 그대로 |
+| `--disallowedTools` | help에 있음 (별칭 `--disallowed-tools`) | 그대로 |
+| `--permission-mode dontAsk` | help에 있음 (acceptEdits, auto, bypassPermissions, manual, dontAsk, plan) | 그대로 |
+| `--max-turns` | help 목록에는 없음. 실행 파일 안의 옵션 정의에서 `--max-turns <turns>` "Stop after this many turns (only works with --print)"를 확인함 | 그대로 |
+| 시스템 프롬프트 파일 | help 목록에는 `--system-prompt <prompt>`(문자열)만 있음. 실행 파일 안의 옵션 정의에서 `--system-prompt-file <file>` "Read system prompt from a file"을 확인함 | `--system-prompt-file` (기본 시스템 프롬프트를 대체) |
+
+필요한 옵션은 모두 있어 멈추지 않았다. 지시에 없던 옵션 세 개를 더 썼다(모두 help 목록에 있음): `--tools Bash,PowerShell`, `--settings <파일>`, `--strict-mcp-config`.
+
+### 작업 2. agent/system_prompt.md
+
+- 지시한 항목을 모두 넣었다: 역할, 도구 5개와 인자 형식, 첫 호출 get_judgement, `[SELECT_REASON]` 줄, 숫자는 도구 결과 값만 쓰고 used_values에 기록, `[DOC-0x]` 인용, 금지 표현과 허용 예외, insufficient_data 보류, consecutive_rise_count 해석, edge_definition 출처, REPORT_JSON 필드, H4는 결정하지 않고 확인 항목으로 제안.
+- 지시에 없던 내용으로 다음을 덧붙였다.
+  - 도구 표: 각 도구가 돌려주는 것.
+  - used_values: 사유 문장 안의 반올림 값을 포함해 도구 결과에 나온 형태 그대로 쓴다. ID 안의 숫자는 넣지 않는다.
+  - 출처 구분: 웨이퍼 값은 synthetic_sample, 기준값은 real_data_criteria.
+  - 표현 규칙: B와 z는 단위로 해석하지 않는다. '평소 분포 대비 이탈'로 쓴다.
+  - findings 태그별 '쓰는 경우' 정의: 도구 출력 필드 기준으로 썼다.
+  - 명령 제한: 다른 명령은 차단된다는 안내와 특수문자 금지.
+- 시나리오, 정답, 기대 결과, 웨이퍼 ID, 장비 ID는 넣지 않았다. 테스트로 검사한다.
+
+### 작업 3. run_agent.py
+
+- 사용법은 `python run_agent.py --wafer <ID> --label <라벨> [--timeout 초]`이다(기본 1200초). 사용자 메시지는 "웨이퍼 <ID>의 판정을 조사하고 보고서를 작성해 주세요."이다.
+- claude 경로:
+  - `shutil.which("claude")`로 찾는다. 못 찾으면 오류를 낸다.
+  - Windows npm 설치에서는 `claude.CMD`가 잡힌다. 이 셸 스크립트를 거치면 인자가 cmd.exe에서 해석되어 괄호, 별표, 따옴표가 깨질 수 있다. 그래서 그 스크립트가 부르는 `node_modules\@anthropic-ai\claude-code\bin\claude.exe`를 직접 실행한다.
+- 실행 명령(작업 폴더는 프로젝트 루트):
+  `claude.exe -p "<메시지>" --output-format stream-json --verbose --allowedTools "Bash(python agent_tools.py *)" "PowerShell(python agent_tools.py *)" --disallowedTools Read Write Edit NotebookEdit Glob Grep WebFetch WebSearch Agent --tools Bash,PowerShell --permission-mode dontAsk --max-turns 15 --system-prompt-file agent/system_prompt.md --settings agent/guard_settings.json --strict-mcp-config`
+- 도구 제한은 다섯 겹이다.
+  1. `--allowedTools`: agent_tools 명령만 허용한다.
+  2. `--disallowedTools`: 파일·웹·검색 도구와 하위 에이전트를 금지한다.
+  3. `--tools`: 내장 도구 중 셸 두 개만 노출한다. 작업 폴더 읽기 자동 허용 경로도 이것으로 막는다.
+  4. `dontAsk`: 허용되지 않은 호출은 묻지 않고 거부한다.
+  5. PreToolUse 훅(`agent/tool_guard.py`): 아래 '훅을 붙인 이유' 참고.
+- 훅을 붙인 이유:
+  - 로컬 설정(`.claude/settings.local.json`)에 `Bash(python *)`, `PowerShell(python *)` 허용 규칙이 있다. 이 설정이 그대로 로드되면 에이전트가 `python -c ...`로 아무 파일(정답 파일 포함)이나 열 수 있다.
+  - `--setting-sources`로 로컬 설정을 빼는 방법도 있지만, 그러면 로컬 설정의 해커톤 기록 훅(UserPromptSubmit, PostToolUse)도 에이전트 실행에서 빠진다.
+  - 그래서 설정 파일은 고치지 않고 그대로 로드한다. 대신 `--settings`로 이 실행에만 PreToolUse 훅을 더했다.
+  - 훅은 모든 도구 호출에서 돈다(matcher `*`). `python agent_tools.py <도구 5개 중 하나> ...` 형식의 Bash/PowerShell 명령만 통과시킨다. `; & | < > $ ( ) { }`, 백틱, 줄바꿈이 들어간 명령은 막는다.
+  - 훅 입력을 해석하지 못하는 등 오류가 나면 차단(종료 코드 2)으로 끝난다. 스크립트 파일이 없으면 python 자체가 종료 코드 2를 내므로 이때도 차단된다.
+- 기록:
+  - 원본 stream-json은 받은 바이트 그대로 `runs/agent_<라벨>_<YYYYMMDD-HHMMSS>.jsonl`에 저장한다.
+  - 요약은 `..._summary.json`에 저장한다. 내용은 실행 시각, 라벨, 웨이퍼 ID, 소요 시간, claude 경로·인자·종료 코드·시간 초과·stderr 끝부분, 시스템 프롬프트 sha256, session(model, permissionMode, tools)이다. 이어서 tool_calls(순서, 셸, 명령, 도구, 인자, 결과 JSON, 직전 `[SELECT_REASON]`, 허용 명령 여부), select_reasons, report_json(실패 시 null과 report_raw, report_parse_error), judgement_check, checks(첫 호출이 get_judgement인지, 호출마다 SELECT_REASON이 있었는지, 모든 명령이 허용 형식인지), result(턴 수, 비용, permission_denials)가 들어간다.
+  - 두 파일 모두 배타적 생성이다. 같은 초에 겹치면 `-2`, `-3`을 붙이며, 이전 기록은 지우거나 덮어쓰지 않는다.
+- 정답 파일은 읽지 않는다. claude를 띄우기 전에 `agent_tools.run(["get_judgement", ...])`으로 웨이퍼가 있는지만 확인한다. 없으면 claude를 부르지 않고 종료 코드 1로 끝낸다.
+
+### 작업 4. tests/test_run_agent.py (41개)
+
+- 직접 만든 짧은 stream-json 예시를 쓴다. 예시는 init, 도구 호출 4개(Bash와 PowerShell, 결과가 문자열·text 블록 목록·'Exit code 1' 접두, 차단된 `cat` 명령), JSON이 아닌 줄 1개, REPORT_JSON, result로 이루어진다. 이것으로 도구 호출, `[SELECT_REASON]`(굵게 표시된 줄 포함), REPORT_JSON, 판정 대조를 확인한다.
+- REPORT_JSON 실패 경우: JSON 깨짐 → null과 원문, 태그 없음 → null과 마지막 출력, 코드 블록 표시, 블록이 여러 개면 마지막 블록.
+- 판정이 바뀐 경우 judgement_unchanged가 false인지 확인한다.
+- 가짜 프로세스로 `run_once`를 두 번 돌린다. 확인하는 것: 원본 바이트 그대로 저장, 두 번째 실행은 `-2` 새 파일, cwd와 stdin.
+- 기존 파일을 덮어쓰지 않는지 확인한다.
+- 명령 옵션 구성을 확인한다.
+- 훅: 허용 5개, 차단 14개. 실제 훅 프로세스에 stdin을 넣어 종료 코드 0/2를 확인한다(Read 도구, 해석 불가 입력 포함).
+- 시스템 프롬프트: 필수 항목이 있는지, 시나리오·정답·웨이퍼 ID·장비 ID가 없는지 확인한다.
+- 소스(run_agent.py, 훅, 훅 설정)에 정답 파일 이름이 없는지 확인한다.
+- claude는 실행하지 않는다.
+
+### 테스트 결과
+
+`python -m pytest -q`: **113 passed** (기존 69 + 작업 0의 3 + test_run_agent 41).
+
+### 데모 웨이퍼와 실행 명령
+
+정답 파일을 데모 선택 용도로 한 번 읽어 시나리오 A 웨이퍼를 시간순으로 확인했다: S0103, S0113, S0116(equipment_6). 마지막 웨이퍼는 S0116이다.
+
+```
+python run_agent.py --wafer S0116 --label A
+```
+
+### 사람이 확인할 것
+
+1. 실제 claude 동작은 아직 확인하지 않았다. 첫 실행 뒤 summary에서 다음을 확인해야 한다.
+   - `session.tools`: Bash와 PowerShell만 있는지.
+   - `checks.all_commands_allowed`
+   - `result.permission_denials`
+   - 차단된 호출이 있다면 그 결과 문구가 훅의 '차단:' 메시지인지.
+   - PowerShell 도구의 입력 필드 이름이 `command`가 아니면 훅이 PowerShell 호출을 모두 막는다(차단 쪽으로 실패). 이 경우에도 Bash는 쓸 수 있다.
+2. 에이전트 세션은 시스템 프롬프트 외에 프로젝트의 CLAUDE.md와 자동 메모리도 불러올 가능성이 높다(확인하지 못함).
+   - CLAUDE.md에는 시나리오 정답은 없다. 다만 정답 파일 이름과 명령 예시의 웨이퍼 ID(S0119)가 있다.
+   - 정답 파일을 여는 명령은 훅이 막는다.
+   - 이것을 막을지는 사람이 정해야 한다.
+3. 시스템 프롬프트에 덧붙인 내용(작업 2의 덧붙인 항목)과 findings 태그 정의 문구가 의도에 맞는지 확인해야 한다.
+4. 로컬 설정을 그대로 로드하고 훅으로 막는 방식을 택했다. 로컬 설정의 해커톤 기록 훅은 에이전트 실행에서도 돈다.
+5. 실행마다 비용이 든다. 모델과 effort는 사용자 기본 설정을 따른다. run_agent는 지정하지 않으며, 실제 모델은 summary의 `session.model`에 남는다.
+6. 문장부호는 어절 안에서 지운 뒤 bigram을 만든다. 그래서 '변동(반복성)', '웨이퍼·같은'처럼 문장부호로 붙은 말 사이에 '동반', '퍼같' 같은 bigram이 생긴다. 지시대로 띄어쓰기만 어절 경계로 썼다.

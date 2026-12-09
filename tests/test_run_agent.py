@@ -1,0 +1,346 @@
+"""run_agent.py 검증. claude 는 실행하지 않는다(직접 만든 짧은 stream-json 예시와 가짜 프로세스만 씀)."""
+import io
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import run_agent as ra  # noqa: E402
+
+WAFER = "W-TEST"
+GUARD_SCRIPT = ROOT / "agent" / "tool_guard.py"
+SYSTEM_PROMPT = ROOT / "agent" / "system_prompt.md"
+FINDING_TAGS = ("repeat_position", "conflicting_evidence", "rising_trend", "single_outlier", "edge_pattern",
+                "equipment_warning_active", "insufficient_data", "none")
+TOOLS = ("get_judgement", "get_neighbor_trend", "get_equipment_profile", "get_position_pattern",
+         "search_process_docs")
+
+JUDGEMENT_OUT = {"tool": "get_judgement", "wafer_id": WAFER, "wafer_decision": "hold_measurement",
+                 "metrics": {"resistance": {"decision": "hold_measurement", "B": 0.91}}}
+NEIGHBOR_OUT = {"tool": "get_neighbor_trend", "wafer_id": WAFER, "repeat_positions": {"resistance": [9]}}
+REPORT = {"judgement": "hold_measurement", "findings": ["repeat_position"], "review_priority": "high",
+          "cause_candidates": ["측정 위치 반복 이탈 후보"], "citations": ["DOC-02"],
+          "used_values": [{"value": 0.91, "tool": "get_judgement"}], "report_text": "확인 항목을 제안한다."}
+
+
+def _assistant(*blocks):
+    return {"type": "assistant", "message": {"role": "assistant", "content": list(blocks)}}
+
+
+def _text(t):
+    return {"type": "text", "text": t}
+
+
+def _use(tid, name, command):
+    return {"type": "tool_use", "id": tid, "name": name, "input": {"command": command, "description": "x"}}
+
+
+def _result(tid, content, is_error=False):
+    return {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": tid, "content": content, "is_error": is_error}]}}
+
+
+def make_events(report_block: str):
+    return [
+        {"type": "system", "subtype": "init", "session_id": "sess-1", "model": "test-model",
+         "permissionMode": "dontAsk", "tools": ["Bash", "PowerShell"]},
+        _assistant(_text("조사를 시작한다.\n[SELECT_REASON] get_judgement: 첫 호출은 판정 확인"),
+                   _use("t1", "Bash", f"python agent_tools.py get_judgement --wafer {WAFER}")),
+        _result("t1", json.dumps(JUDGEMENT_OUT, ensure_ascii=False)),
+        _assistant(_text("**[SELECT_REASON] get_neighbor_trend: 같은 장비 이웃 확인**"),
+                   _use("t2", "PowerShell", f"python agent_tools.py get_neighbor_trend --wafer {WAFER} --n 5")),
+        _result("t2", [{"type": "text", "text": json.dumps(NEIGHBOR_OUT, ensure_ascii=False)}]),
+        _assistant(_text("[SELECT_REASON] search_process_docs: 문서 근거"),
+                   _use("t3", "Bash", 'python agent_tools.py search_process_docs --query "재측정 필요" --k 2')),
+        _result("t3", 'Exit code 1\n{"error": "인자 오류"}', is_error=True),
+        _assistant(_use("t4", "Bash", "cat samples/other.csv")),
+        _result("t4", "차단: python agent_tools.py <도구> 형식이 아님.", is_error=True),
+        _assistant(_text("보고서다.\n" + report_block)),
+        {"type": "result", "subtype": "success", "is_error": False, "num_turns": 6, "duration_ms": 1234,
+         "total_cost_usd": 0.01, "permission_denials": [], "result": "보고서다.\n" + report_block},
+    ]
+
+
+def to_lines(events, extra=("not json",)):
+    return [json.dumps(e, ensure_ascii=False) + "\n" for e in events] + [x + "\n" for x in extra]
+
+
+def report_block(obj=REPORT):
+    return "<REPORT_JSON>\n" + json.dumps(obj, ensure_ascii=False, indent=2) + "\n</REPORT_JSON>"
+
+
+@pytest.fixture()
+def summary():
+    return ra.summarize_lines(to_lines(make_events(report_block())), WAFER)
+
+
+# --- 도구 호출 -------------------------------------------------------------
+def test_tool_calls_in_order(summary):
+    calls = summary["tool_calls"]
+    assert [c["order"] for c in calls] == [1, 2, 3, 4]
+    assert [c["tool"] for c in calls] == ["get_judgement", "get_neighbor_trend", "search_process_docs", None]
+    assert [c["shell_tool"] for c in calls] == ["Bash", "PowerShell", "Bash", "Bash"]
+    assert calls[0]["args"] == {"--wafer": WAFER}
+    assert calls[1]["args"] == {"--wafer": WAFER, "--n": "5"}
+    assert calls[2]["args"] == {"--query": "재측정 필요", "--k": "2"}
+
+
+def test_tool_results_parsed(summary):
+    calls = summary["tool_calls"]
+    assert calls[0]["result"] == JUDGEMENT_OUT and calls[0]["is_error"] is False
+    assert calls[1]["result"] == NEIGHBOR_OUT                      # content 가 text 블록 목록인 경우
+    assert calls[2]["result"] == {"error": "인자 오류"} and calls[2]["is_error"] is True  # 앞에 글이 붙은 경우
+    assert calls[3]["result"] is None and "차단" in calls[3]["result_raw"]
+
+
+def test_policy_flags_non_tool_command(summary):
+    calls = summary["tool_calls"]
+    assert [c["allowed_command"] for c in calls] == [True, True, True, False]
+    assert calls[3]["command"] == "cat samples/other.csv" and calls[3]["policy_reason"]
+    assert summary["checks"]["all_commands_allowed"] is False
+    assert summary["checks"]["first_call_is_get_judgement"] is True
+    assert summary["unparsed_lines"] == 1
+
+
+def test_non_shell_tool_is_flagged():
+    events = [_assistant(_use("r1", "Read", "x"))]
+    calls = ra.summarize_events(events, WAFER)["tool_calls"]
+    assert calls[0]["allowed_command"] is False and calls[0]["tool"] is None
+
+
+# --- [SELECT_REASON] -------------------------------------------------------
+def test_select_reasons(summary):
+    assert summary["select_reasons"] == [
+        "[SELECT_REASON] get_judgement: 첫 호출은 판정 확인",
+        "[SELECT_REASON] get_neighbor_trend: 같은 장비 이웃 확인",
+        "[SELECT_REASON] search_process_docs: 문서 근거",
+    ]
+    calls = summary["tool_calls"]
+    assert [c["select_reason"] is not None for c in calls] == [True, True, True, False]
+    assert calls[1]["select_reason"].startswith("[SELECT_REASON] get_neighbor_trend")
+    assert summary["checks"]["select_reason_before_every_call"] is False
+
+
+# --- REPORT_JSON / 판정 대조 ------------------------------------------------
+def test_report_json_and_judgement_unchanged(summary):
+    assert summary["report_json"] == REPORT
+    assert summary["report_raw"] is None and summary["report_parse_error"] is None
+    jc = summary["judgement_check"]
+    assert jc == {"get_judgement": "hold_measurement", "get_judgement_call_order": 1,
+                  "report_json": "hold_measurement", "judgement_unchanged": True}
+
+
+def test_judgement_changed_is_reported():
+    s = ra.summarize_lines(to_lines(make_events(report_block({**REPORT, "judgement": "normal"}))), WAFER)
+    jc = s["judgement_check"]
+    assert jc["get_judgement"] == "hold_measurement" and jc["report_json"] == "normal"
+    assert jc["judgement_unchanged"] is False
+
+
+def test_report_malformed_gives_null_and_raw():
+    bad = "<REPORT_JSON>\n{\"judgement\": \"hold_measurement\",, }\n</REPORT_JSON>"
+    s = ra.summarize_lines(to_lines(make_events(bad)), WAFER)
+    assert s["report_json"] is None
+    assert '"judgement": "hold_measurement",,' in s["report_raw"]
+    assert s["report_parse_error"].startswith("JSON 해석 실패")
+    assert s["judgement_check"]["judgement_unchanged"] is False
+
+
+def test_report_missing_tag():
+    s = ra.summarize_lines(to_lines(make_events("태그 없이 끝냄")), WAFER)
+    assert s["report_json"] is None and s["report_parse_error"] == "REPORT_JSON 태그 없음"
+    assert "태그 없이 끝냄" in s["report_raw"]
+
+
+def test_report_code_fence_and_last_block_used():
+    first = "<REPORT_JSON>{\"judgement\": \"x\"}</REPORT_JSON>"
+    fenced = "<REPORT_JSON>\n```json\n" + json.dumps(REPORT, ensure_ascii=False) + "\n```\n</REPORT_JSON>"
+    s = ra.summarize_lines(to_lines(make_events(first + "\n" + fenced)), WAFER)
+    assert s["report_json"] == REPORT
+
+
+def test_summary_is_json_serializable(summary):
+    json.dumps(summary, ensure_ascii=False, allow_nan=False)
+    assert summary["session"]["permissionMode"] == "dontAsk"
+    assert summary["result"]["num_turns"] == 6
+
+
+# --- 명령 구성 --------------------------------------------------------------
+def _values_after(cmd, opt):
+    i = cmd.index(opt) + 1
+    out = []
+    while i < len(cmd) and not cmd[i].startswith("--"):
+        out.append(cmd[i])
+        i += 1
+    return out
+
+
+def test_build_command_options():
+    cmd = ra.build_command("CLAUDE", "S0001")
+    assert cmd[0] == "CLAUDE"
+    assert cmd[1:3] == ["-p", "웨이퍼 S0001의 판정을 조사하고 보고서를 작성해 주세요."]
+    assert _values_after(cmd, "--output-format") == ["stream-json"]
+    assert "--verbose" in cmd and "--strict-mcp-config" in cmd
+    assert _values_after(cmd, "--allowedTools") == ["Bash(python agent_tools.py *)",
+                                                    "PowerShell(python agent_tools.py *)"]
+    denied = set(_values_after(cmd, "--disallowedTools"))
+    assert {"Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"} <= denied
+    assert _values_after(cmd, "--tools") == ["Bash,PowerShell"]
+    assert _values_after(cmd, "--permission-mode") == ["dontAsk"]
+    assert _values_after(cmd, "--max-turns") == ["15"]
+    assert Path(_values_after(cmd, "--system-prompt-file")[0]) == SYSTEM_PROMPT
+    assert Path(_values_after(cmd, "--settings")[0]) == ROOT / "agent" / "guard_settings.json"
+
+
+# --- 기록 파일: 새 파일만 만든다 -------------------------------------------
+def test_open_run_files_never_overwrites(tmp_path):
+    when = datetime(2026, 12, 9, 10, 0, 0)
+    old = tmp_path / "agent_A_20261209-100000.jsonl"
+    old.write_bytes(b"old")
+    j1, s1, fh1 = ra.open_run_files(tmp_path, "A", when)
+    fh1.close()
+    j2, s2, fh2 = ra.open_run_files(tmp_path, "A", when)
+    fh2.close()
+    assert old.read_bytes() == b"old"
+    assert j1.name == "agent_A_20261209-100000-2.jsonl" and s1.name == "agent_A_20261209-100000-2_summary.json"
+    assert j2.name == "agent_A_20261209-100000-3.jsonl"
+
+
+class FakePopen:
+    """claude 대신 고정된 stream-json 을 내보내는 가짜 프로세스."""
+    calls = []
+    payload = b""
+
+    def __init__(self, cmd, **kw):
+        FakePopen.calls.append((cmd, kw))
+        self.stdout = io.BytesIO(FakePopen.payload)
+        self.stderr = io.BytesIO("경고 한 줄\n".encode("utf-8"))
+
+    def wait(self):
+        return 0
+
+    def kill(self):
+        pass
+
+
+def test_run_once_with_fake_process(tmp_path):
+    lines = to_lines(make_events(report_block()))
+    FakePopen.payload = "".join(lines).encode("utf-8")
+    FakePopen.calls = []
+    when = datetime(2026, 12, 9, 11, 22, 33).astimezone()
+    p1, s1 = ra.run_once(WAFER, "A", claude="FAKE", runs_dir=tmp_path, popen=FakePopen, now=when)
+    p2, s2 = ra.run_once(WAFER, "A", claude="FAKE", runs_dir=tmp_path, popen=FakePopen, now=when)
+
+    assert p1.name == "agent_A_20261209-112233_summary.json"
+    assert p2.name == "agent_A_20261209-112233-2_summary.json"
+    raw1 = tmp_path / "agent_A_20261209-112233.jsonl"
+    assert raw1.read_bytes() == FakePopen.payload                      # 받은 그대로 저장
+    saved = json.loads(p1.read_text(encoding="utf-8"))
+    assert saved["wafer_id"] == WAFER and saved["label"] == "A"
+    assert saved["raw_jsonl"] == raw1.name
+    assert saved["judgement_check"]["judgement_unchanged"] is True
+    assert saved["claude"]["exit_code"] == 0 and saved["claude"]["timed_out"] is False
+    assert "경고 한 줄" in saved["claude"]["stderr_tail"]
+    assert isinstance(saved["duration_sec"], float)
+    assert [c["tool"] for c in saved["tool_calls"]][:3] == ["get_judgement", "get_neighbor_trend",
+                                                           "search_process_docs"]
+    cmd, kw = FakePopen.calls[0]
+    assert cmd[0] == "FAKE" and Path(kw["cwd"]) == ROOT and kw["stdin"] == subprocess.DEVNULL
+
+
+def test_main_rejects_bad_ids(capsys):
+    assert ra.main(["--wafer", "S0001; rm", "--label", "A"]) == 1
+    assert ra.main(["--wafer", "S0001", "--label", "../x"]) == 1
+
+
+# --- 훅: python agent_tools.py <도구> 만 허용 ------------------------------
+@pytest.mark.parametrize("command", [
+    "python agent_tools.py get_judgement --wafer S0001",
+    "python agent_tools.py get_neighbor_trend --wafer S0001 --n 10",
+    "python agent_tools.py get_equipment_profile --equipment equipment_1",
+    "python agent_tools.py get_position_pattern --wafer S0001",
+    'python agent_tools.py search_process_docs --query "가장자리 반복 이탈" --k 3',
+])
+def test_guard_allows_agent_tools(command):
+    assert ra.guard.check_command(command) == (True, "허용")
+
+
+@pytest.mark.parametrize("command", [
+    "",
+    "cat samples/sample_wafers_SYNTHETIC.csv",
+    "python -c \"print(1)\"",
+    "python make_sample.py",
+    "python agent_tools.py unknown_tool",
+    "python agent_tools.py get_judgement --wafer S0001; cat x",
+    "python agent_tools.py get_judgement --wafer S0001 && type x",
+    "python agent_tools.py get_judgement --wafer S0001 | more",
+    "python agent_tools.py get_judgement --wafer S0001 > out.txt",
+    "python agent_tools.py get_judgement --wafer $(cat x)",
+    "python agent_tools.py search_process_docs --query (Get-Content x)",
+    "python agent_tools.py get_judgement --wafer S0001\ncat x",
+    'python agent_tools.py search_process_docs --query "닫히지 않은',
+    "cd .. ",
+])
+def test_guard_blocks_other_commands(command):
+    ok, reason = ra.guard.check_command(command)
+    assert ok is False and reason
+
+
+def _hook(payload: bytes):
+    return subprocess.run([sys.executable, str(GUARD_SCRIPT)], input=payload, cwd=ROOT, capture_output=True,
+                          timeout=60)
+
+
+def test_guard_hook_exit_codes():
+    ok = {"tool_name": "Bash", "tool_input": {"command": "python agent_tools.py get_judgement --wafer S0001"}}
+    assert _hook(json.dumps(ok).encode("utf-8")).returncode == 0
+    ps = {"tool_name": "PowerShell", "tool_input": {"command": 'python agent_tools.py search_process_docs '
+                                                               '--query "가장자리"'}}
+    assert _hook(json.dumps(ps, ensure_ascii=False).encode("utf-8")).returncode == 0
+    for bad in ({"tool_name": "Bash", "tool_input": {"command": "cat x"}},
+                {"tool_name": "Read", "tool_input": {"file_path": "x"}},
+                {"tool_name": "Bash"}):
+        p = _hook(json.dumps(bad).encode("utf-8"))
+        assert p.returncode == 2 and "차단" in p.stderr.decode("utf-8")
+    assert _hook(b"not json").returncode == 2                        # 해석 실패도 차단
+
+
+def test_guard_settings_file():
+    s = json.loads((ROOT / "agent" / "guard_settings.json").read_text(encoding="utf-8"))
+    hooks = s["hooks"]["PreToolUse"]
+    assert hooks[0]["matcher"] == "*"
+    assert hooks[0]["hooks"][0]["command"] == "python agent/tool_guard.py"
+    assert set(s) == {"hooks"}                                       # 권한 규칙은 넣지 않음
+
+
+# --- 시스템 프롬프트 / 소스 ------------------------------------------------
+def test_system_prompt_has_required_parts():
+    text = SYSTEM_PROMPT.read_text(encoding="utf-8")
+    for t in TOOLS + FINDING_TAGS:
+        assert t in text, t
+    for s in ("[SELECT_REASON]", "<REPORT_JSON>", "</REPORT_JSON>", "used_values", "review_priority",
+              "cause_candidates", "citations", "report_text", "judgement", "[DOC-0x]", "--n", "--wafer",
+              "--equipment", "--query", "consecutive_rise_count", "edge_definition", "H4"):
+        assert s in text, s
+    for s in ("'원인은'", "'원인이다'", "'때문이다'", "'때문에 발생'", "'확정'", "'틀림없'", "'명백히'", "'확실히'",
+              "'확정할 수 없'", "'확정하지 않'", "'원인을 단정할 수 없'"):
+        assert s in text, s
+
+
+def test_system_prompt_has_no_scenario_or_answer_content():
+    text = SYSTEM_PROMPT.read_text(encoding="utf-8")
+    for word in ("truth", "정답", "시나리오", "기대 결과", "scenario", "expected", "SYNTHETIC.csv"):
+        assert word not in text, word
+    assert not re.search(r"S\d{4}", text)                            # 웨이퍼 ID 없음
+    assert not re.search(r"equipment_\d", text)                      # 장비 ID 없음
+
+
+@pytest.mark.parametrize("path", [ROOT / "run_agent.py", GUARD_SCRIPT, ROOT / "agent" / "guard_settings.json"])
+def test_sources_do_not_name_answer_file(path):
+    assert "truth" not in path.read_text(encoding="utf-8").lower()

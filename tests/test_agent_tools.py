@@ -313,9 +313,35 @@ def test_search_bigram_queries_top3(query, expected_any):
     assert set(top3) & expected_any, (query, top3)
 
 
+STOP_BIGRAMS = {"에서", "으로", "에게", "부터", "까지", "이다", "한다", "하는", "하다", "있다", "된다", "이나", "거나",
+                "하지", "않는", "는다"}
+
+
 def _bigram_set(text):
-    s = "".join(ch for ch in text.lower() if ch.isalnum())
-    return {s[i:i + 2] for i in range(len(s) - 1)}
+    """어절(띄어쓰기) 안에서만 bigram, 문장부호 제거, 조사·어미 bigram 제외."""
+    out = set()
+    for word in text.lower().split():
+        s = "".join(ch for ch in word if ch.isalnum())
+        out |= {s[i:i + 2] for i in range(len(s) - 1)}
+    return out - STOP_BIGRAMS
+
+
+def test_search_stop_bigrams_constant():
+    assert set(at.SEARCH_STOP_BIGRAMS) == STOP_BIGRAMS
+
+
+def test_search_no_cross_word_bigram():
+    out, _ = _call("search_process_docs", "--query", "재측정이 필요한지")
+    assert "이필" not in out["query_bigrams"]
+    assert all("이필" not in r["matched_bigrams"] for r in out["results"])
+
+
+def test_search_no_doc_matched_only_by_particle():
+    out, _ = _call("search_process_docs", "--query", "가장자리에서", "--k", "10")
+    assert "에서" not in out["query_bigrams"]
+    for r in out["results"]:
+        assert "에서" not in r["matched_bigrams"]
+        assert set(r["matched_bigrams"]) - STOP_BIGRAMS, r["doc_id"]
 
 
 @pytest.mark.parametrize("query", ["가장자리에서", "재측정이 필요한지", "연속으로 상승", "측정"])
