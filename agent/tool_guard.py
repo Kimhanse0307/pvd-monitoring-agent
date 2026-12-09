@@ -5,6 +5,9 @@ run_agent.py가 claude를 띄울 때 `--settings agent/guard_settings.json`으�
 
 훅 입력(JSON)을 stdin으로 받아, 허용이면 종료 코드 0, 차단이면 종료 코드 2와 stderr 사유를 낸다.
 입력을 해석하지 못하는 등 어떤 오류든 차단(2)으로 끝낸다.
+
+인자(`--reason "..."` 포함)는 따옴표 안에 한국어·공백·쉼표·마침표·가운뎃점을 쓸 수 있다.
+셸 특수문자(FORBIDDEN_CHARS)는 따옴표 안에서도 막는다(Bash·PowerShell 은 따옴표 안에서도 $, 백틱 등을 해석함).
 """
 import json
 import shlex
@@ -24,7 +27,7 @@ def check_command(command) -> tuple[bool, str]:
         return False, "빈 명령"
     bad = sorted(set(command) & FORBIDDEN_CHARS)
     if bad:
-        return False, "허용하지 않는 문자 " + " ".join(repr(c) for c in bad)
+        return False, "허용하지 않는 문자 " + " ".join(repr(c) for c in bad) + " (인자와 --reason 안에서도 쓸 수 없음)"
     try:
         tokens = shlex.split(command)
     except ValueError as e:

@@ -1,11 +1,12 @@
 """에이전트 도구 5개 (CLI).
 
-사용: python agent_tools.py <도구이름> [인자]
+사용: python agent_tools.py <도구이름> [인자] --reason "<이 도구를 고른 이유>"
   get_judgement         --wafer <ID>
   get_neighbor_trend    --wafer <ID> [--n N]          (N 기본 5, 1~20)
   get_equipment_profile --equipment <ID>
   get_position_pattern  --wafer <ID>
   search_process_docs   --query "<검색어>" [--k 3]    (k 1~10)
+  --reason 은 모든 도구에 필수다. 비어 있거나 없으면 오류. 출력 JSON 의 "reason" 에 그대로 담는다.
 
 - 출력: UTF-8 JSON 한 개를 stdout 으로. 오류도 {"error": "..."} JSON, 종료 코드 1.
 - 읽는 파일: 아래 SAMPLE_PATH, CRITERIA_PATH, DOCS_DIR/DOCS_PATTERN 뿐이다. 다른 경로는 열지 않는다.
@@ -43,6 +44,7 @@ NEIGHBOR_N_DEFAULT = 5
 NEIGHBOR_N_MAX = 20
 SEARCH_K_DEFAULT = 3
 SEARCH_K_MAX = 10
+REASON_ERROR = "--reason에 이 도구를 고른 이유를 한 줄로 적어 다시 호출하세요"
 # 점수에서 빼는 조사·어미 bigram
 SEARCH_STOP_BIGRAMS = frozenset({
     "에서", "으로", "에게", "부터", "까지", "이다", "한다", "하는", "하다", "있다", "된다", "이나", "거나",
@@ -431,10 +433,21 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("search_process_docs", add_help=False)
     s.add_argument("--query", required=True)
     s.add_argument("--k", type=int, default=SEARCH_K_DEFAULT)
+    for s in sub.choices.values():
+        # 값 없이 --reason 만 쓴 경우도 '비어 있음'으로 보고 같은 안내를 낸다
+        s.add_argument("--reason", nargs="?", const="", default=None)
     return p
 
 
 def _dispatch(a) -> dict:
+    """--reason 을 확인한 뒤 도구를 부르고, 출력에 reason 을 그대로 담는다."""
+    if a.reason is None or not a.reason.strip():
+        raise ToolError(REASON_ERROR)
+    out = _call_tool(a)
+    return {"tool": out["tool"], "reason": a.reason, **{k: v for k, v in out.items() if k != "tool"}}
+
+
+def _call_tool(a) -> dict:
     if a.tool == "get_judgement":
         return get_judgement(a.wafer)
     if a.tool == "get_neighbor_trend":

@@ -192,7 +192,8 @@ def check_relay(sandbox: Path, wafer: str) -> None:
     py = shutil.which("python")
     if not py:
         raise RunError("python 명령을 PATH에서 찾지 못했다(에이전트가 쓰는 명령).")
-    p = subprocess.run([py, RELAY_NAME, "get_judgement", "--wafer", wafer], cwd=str(sandbox),
+    p = subprocess.run([py, RELAY_NAME, "get_judgement", "--wafer", wafer, "--reason", "실행 전 중계 파일 확인"],
+                       cwd=str(sandbox),
                        capture_output=True, timeout=180, env=_child_env())
     out = parse_json_text(p.stdout.decode("utf-8", errors="replace"))
     if p.returncode != 0 or not isinstance(out, dict) or "error" in out:
@@ -255,12 +256,13 @@ def _args_dict(tokens: list[str]) -> dict:
     return out
 
 
-def describe_tool_use(block: dict, order: int) -> dict:
+def describe_tool_use(block: dict, order: int, batch_id=None) -> dict:
+    """batch_id: 이 호출이 들어 있던 assistant 메시지 ID. 같은 값이면 한 메시지에서 한꺼번에 부른 호출이다."""
     name = block.get("name")
     inp = block.get("input") if isinstance(block.get("input"), dict) else {}
     command = inp.get("command") if name in guard.SHELL_TOOLS else None
-    call = {"order": order, "tool_use_id": block.get("id"), "shell_tool": name, "command": command,
-            "tool": None, "args": None}
+    call = {"order": order, "tool_use_id": block.get("id"), "batch_id": batch_id, "shell_tool": name,
+            "command": command, "tool": None, "args": None, "reason": None}
     if name in guard.SHELL_TOOLS:
         ok, reason = guard.check_command(command)
     else:
@@ -271,6 +273,8 @@ def describe_tool_use(block: dict, order: int) -> dict:
         tokens = shlex.split(command)
         call["tool"] = tokens[2]
         call["args"] = _args_dict(tokens[3:])
+        r = call["args"].get("--reason")
+        call["reason"] = r if isinstance(r, str) and r.strip() else None
     else:
         call["policy_reason"] = reason
     call.update({"is_error": None, "result": None})
@@ -331,29 +335,30 @@ def judgement_check(calls: list[dict], report, wafer: str) -> dict:
             "judgement_unchanged": tool_j is not None and report_j == tool_j}
 
 
+def select_reasons_from_calls(calls: list[dict]) -> list[str]:
+    """각 호출의 --reason 으로 '[SELECT_REASON] 도구이름: 이유' 줄을 만든다(이유가 없는 호출은 빠짐)."""
+    return [f"{SELECT_TAG} {c['tool']}: {c['reason']}" for c in calls if c.get("reason")]
+
+
 def summarize_events(events: list[dict], wafer: str) -> dict:
-    texts, calls, by_id, reasons = [], [], {}, []
-    pending_reason = None
+    texts, calls, by_id, text_lines = [], [], {}, []
     init, result_ev = None, None
     for ev in events:
         typ = ev.get("type")
         if typ == "system" and ev.get("subtype") == "init":
             init = ev
         elif typ == "assistant":
-            for block in (ev.get("message") or {}).get("content") or []:
+            msg = ev.get("message") or {}
+            batch_id = msg.get("id")        # claude 는 한 메시지를 여러 이벤트로 나눠 내보내므로 메시지 ID 로 묶는다
+            for block in msg.get("content") or []:
                 if not isinstance(block, dict):
                     continue
                 if block.get("type") == "text":
                     text = block.get("text") or ""
                     texts.append(text)
-                    found = _select_lines(text)
-                    reasons.extend(found)
-                    if found:
-                        pending_reason = found[-1]
+                    text_lines.extend(_select_lines(text))
                 elif block.get("type") == "tool_use":
-                    call = describe_tool_use(block, order=len(calls) + 1)
-                    call["select_reason"] = pending_reason
-                    pending_reason = None
+                    call = describe_tool_use(block, order=len(calls) + 1, batch_id=batch_id)
                     calls.append(call)
                     by_id[block.get("id")] = call
         elif typ == "user":
@@ -372,13 +377,16 @@ def summarize_events(events: list[dict], wafer: str) -> dict:
         "session": None if init is None else {k: init.get(k) for k in ("session_id", "model", "permissionMode",
                                                                       "tools")},
         "tool_calls": calls,
-        "select_reasons": reasons,
+        "select_reasons": select_reasons_from_calls(calls),
+        # 예전 방식(본문 텍스트의 [SELECT_REASON] 줄). --reason 이 없던 예전 기록을 읽을 때 참고용
+        "select_reason_text_lines": text_lines,
         **report,
         "judgement_check": judgement_check(calls, report["report_json"], wafer),
         "checks": {
             "tool_call_count": len(calls),
             "first_call_is_get_judgement": bool(calls) and calls[0]["tool"] == "get_judgement",
-            "select_reason_before_every_call": bool(calls) and all(c["select_reason"] for c in calls),
+            # 모든 호출에 비어 있지 않은 --reason 이 있다
+            "select_reason_before_every_call": bool(calls) and all(c["reason"] for c in calls),
             "all_commands_allowed": all(c["allowed_command"] for c in calls),
         },
         "result": None if result_ev is None else {k: result_ev.get(k) for k in RESULT_KEYS},

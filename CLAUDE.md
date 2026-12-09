@@ -19,7 +19,7 @@ python profile_data.py --csv data/apc_spc_AlCu_inputs_outputs.csv --out outputs 
 pytest -q
 pytest tests/test_criteria.py::test_same_scale_selects_A -q   # 단일 테스트
 streamlit run app.py                         # 데모 앱 (가상 샘플 + criteria.json)
-python agent_tools.py get_neighbor_trend --wafer S0119 --n 5   # 에이전트 도구 (UTF-8 JSON 한 개 출력)
+python agent_tools.py get_neighbor_trend --wafer S0119 --n 5 --reason "이웃 추이 확인"   # 에이전트 도구 (UTF-8 JSON 한 개 출력, --reason 필수)
 python run_agent.py --wafer <ID> --label <라벨>                  # 에이전트 실행 (claude CLI, 유료). 기록은 runs/
 ```
 
@@ -42,12 +42,13 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - `outputs/roles.json`은 자동 제안이라 `confirmed=false`로 저장된다. 이미 있으면 사람이 편집한 것일 수 있으므로 `--force` 없이는 덮어쓰지 않는다. 매 실행마다 `leakage_check`를 거친다.
 - 품질 라벨은 문자열 `good`/`bad`다(`quality_overall`만 0/1). 라벨은 규격 이탈 기준이지 균일도가 아니므로 라벨 정합은 참고용으로만 쓴다.
 - 앱은 `app.py`(화면)와 `app_logic.py`(표·성적표 구성, Streamlit 비의존)로 나뉜다. 판정은 `pvd_core.judge_with_rule_check`만 호출하고, '사람 검토 대상'은 `needs_human_review`로 정한다(`triage`, `alert_comparison`도 같은 함수). `criteria.json`의 `rule_fingerprint`는 `profile_data.py`가 기록한다.
-- `agent_tools.py`는 에이전트 도구 5개(get_judgement, get_neighbor_trend, get_equipment_profile, get_position_pattern, search_process_docs)의 CLI다. 읽는 파일은 모듈 상단 상수의 세 가지(가상 샘플 웨이퍼 CSV, `criteria.json`, `docs/DOC-0*.md`)뿐이고 `_allowed`로 막는다. 판정은 `judge_with_rule_check` 결과만 쓴다. 소스에 정답 파일 이름을 쓰지 않으며, `tests/test_agent_tools.py`가 실행 중 차단으로 이를 검증한다.
+- `agent_tools.py`는 에이전트 도구 5개(get_judgement, get_neighbor_trend, get_equipment_profile, get_position_pattern, search_process_docs)의 CLI다. 읽는 파일은 모듈 상단 상수의 세 가지(가상 샘플 웨이퍼 CSV, `criteria.json`, `docs/DOC-0*.md`)뿐이고 `_allowed`로 막는다. 판정은 `judge_with_rule_check` 결과만 쓴다. 모든 도구는 `--reason`(고른 이유)이 필수이고 출력 JSON의 `reason`에 그대로 담는다. 소스에 정답 파일 이름을 쓰지 않으며, `tests/test_agent_tools.py`가 실행 중 차단으로 이를 검증한다.
 - `docs/DOC-0*.md`는 근거 문서다. 본문에 숫자를 넣지 않는다(테스트로 검사).
 - `run_agent.py`는 claude CLI로 에이전트를 실행한다(시스템 프롬프트 `agent/system_prompt.md`, 최대 15턴, dontAsk).
   - 실행 폴더는 프로젝트 밖 `~/.pvd_agent_sandbox`다. 그 폴더의 중계 파일 `agent_tools.py`가 프로젝트의 `agent_tools.py`를 runpy로 실행한다. agent_tools는 데이터 경로를 자기 파일 위치로 찾는다.
   - 실행 직전에 그 폴더부터 드라이브 루트까지와 `~/.claude/`에서 CLAUDE.md(CLAUDE.local.md, .claude/CLAUDE.md 포함)를 찾는다. 하나라도 있으면 실행하지 않는다(summary의 `context_isolation`).
   - 허용 명령은 `python agent_tools.py <도구>`뿐이다. `agent/tool_guard.py` 훅이 나머지를 실행 전에 막는다. 훅 설정은 run_agent가 실행 폴더에 exec 형식(python 실행 파일과 훅 스크립트의 절대 경로)으로 만들어 `--settings`로 붙인다.
+  - summary의 `select_reasons`는 각 호출의 `--reason`으로 만들고, `batch_id`(assistant 메시지 ID)로 한 메시지에서 한꺼번에 부른 호출을 표시한다.
   - 실행마다 `runs/`에 새 jsonl·summary를 만들고 기존 기록은 덮어쓰지 않는다. 요약 파서는 순수 함수이고 `tests/test_run_agent.py`가 가짜 stream-json으로 검증한다. 시스템 프롬프트에는 시나리오·정답·기대 결과를 넣지 않는다.
 
 ## 지킬 규칙

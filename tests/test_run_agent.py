@@ -29,8 +29,11 @@ REPORT = {"judgement": "hold_measurement", "findings": ["repeat_position"], "rev
           "used_values": [{"value": 0.91, "tool": "get_judgement"}], "report_text": "확인 항목을 제안한다."}
 
 
-def _assistant(*blocks):
-    return {"type": "assistant", "message": {"role": "assistant", "content": list(blocks)}}
+def _assistant(*blocks, mid=None):
+    msg = {"role": "assistant", "content": list(blocks)}
+    if mid is not None:
+        msg["id"] = mid
+    return {"type": "assistant", "message": msg}
 
 
 def _text(t):
@@ -46,24 +49,49 @@ def _result(tid, content, is_error=False):
         {"type": "tool_result", "tool_use_id": tid, "content": content, "is_error": is_error}]}}
 
 
+INIT = {"type": "system", "subtype": "init", "session_id": "sess-1", "model": "test-model",
+        "permissionMode": "dontAsk", "tools": ["Bash", "PowerShell"]}
+REASONS = ["첫 호출, 판정 확인.", "면저항 보류라 같은 장비 이웃 확인", "문서 근거·재측정 여부 확인."]
+
+
+def _final(report_block):
+    return {"type": "result", "subtype": "success", "is_error": False, "num_turns": 6, "duration_ms": 1234,
+            "total_cost_usd": 0.01, "permission_denials": [], "result": "보고서다.\n" + report_block}
+
+
 def make_events(report_block: str):
+    """현재 형식: 모든 도구 호출에 --reason. claude 처럼 한 메시지(m2)를 이벤트 두 개로 나눠 두 호출을 한꺼번에 부른다."""
     return [
-        {"type": "system", "subtype": "init", "session_id": "sess-1", "model": "test-model",
-         "permissionMode": "dontAsk", "tools": ["Bash", "PowerShell"]},
+        INIT,
+        _assistant(_text("조사를 시작한다."),
+                   _use("t1", "Bash", f'python agent_tools.py get_judgement --wafer {WAFER} --reason "{REASONS[0]}"'),
+                   mid="m1"),
+        _result("t1", json.dumps(JUDGEMENT_OUT, ensure_ascii=False)),
+        _assistant(_use("t2", "PowerShell", f"python agent_tools.py get_neighbor_trend --wafer {WAFER} --n 5 "
+                                            f"--reason '{REASONS[1]}'"), mid="m2"),
+        _assistant(_use("t3", "Bash", 'python agent_tools.py search_process_docs --query "재측정 필요" --k 2 '
+                                      f'--reason "{REASONS[2]}"'), mid="m2"),
+        _result("t2", [{"type": "text", "text": json.dumps(NEIGHBOR_OUT, ensure_ascii=False)}]),
+        _result("t3", 'Exit code 1\n{"error": "인자 오류"}', is_error=True),
+        _assistant(_use("t4", "Bash", "cat samples/other.csv"), mid="m3"),
+        _result("t4", "차단: python agent_tools.py <도구> 형식이 아님.", is_error=True),
+        _assistant(_text("보고서다.\n" + report_block), mid="m4"),
+        _final(report_block),
+    ]
+
+
+def make_old_events(report_block: str):
+    """예전 형식(--reason 도입 전): 이유는 본문 텍스트의 [SELECT_REASON] 줄, 명령에 --reason 없음, 메시지 ID 없음."""
+    return [
+        INIT,
         _assistant(_text("조사를 시작한다.\n[SELECT_REASON] get_judgement: 첫 호출은 판정 확인"),
                    _use("t1", "Bash", f"python agent_tools.py get_judgement --wafer {WAFER}")),
         _result("t1", json.dumps(JUDGEMENT_OUT, ensure_ascii=False)),
         _assistant(_text("**[SELECT_REASON] get_neighbor_trend: 같은 장비 이웃 확인**"),
                    _use("t2", "PowerShell", f"python agent_tools.py get_neighbor_trend --wafer {WAFER} --n 5")),
         _result("t2", [{"type": "text", "text": json.dumps(NEIGHBOR_OUT, ensure_ascii=False)}]),
-        _assistant(_text("[SELECT_REASON] search_process_docs: 문서 근거"),
-                   _use("t3", "Bash", 'python agent_tools.py search_process_docs --query "재측정 필요" --k 2')),
-        _result("t3", 'Exit code 1\n{"error": "인자 오류"}', is_error=True),
-        _assistant(_use("t4", "Bash", "cat samples/other.csv")),
-        _result("t4", "차단: python agent_tools.py <도구> 형식이 아님.", is_error=True),
         _assistant(_text("보고서다.\n" + report_block)),
-        {"type": "result", "subtype": "success", "is_error": False, "num_turns": 6, "duration_ms": 1234,
-         "total_cost_usd": 0.01, "permission_denials": [], "result": "보고서다.\n" + report_block},
+        _final(report_block),
     ]
 
 
@@ -86,9 +114,9 @@ def test_tool_calls_in_order(summary):
     assert [c["order"] for c in calls] == [1, 2, 3, 4]
     assert [c["tool"] for c in calls] == ["get_judgement", "get_neighbor_trend", "search_process_docs", None]
     assert [c["shell_tool"] for c in calls] == ["Bash", "PowerShell", "Bash", "Bash"]
-    assert calls[0]["args"] == {"--wafer": WAFER}
-    assert calls[1]["args"] == {"--wafer": WAFER, "--n": "5"}
-    assert calls[2]["args"] == {"--query": "재측정 필요", "--k": "2"}
+    assert calls[0]["args"] == {"--wafer": WAFER, "--reason": REASONS[0]}
+    assert calls[1]["args"] == {"--wafer": WAFER, "--n": "5", "--reason": REASONS[1]}
+    assert calls[2]["args"] == {"--query": "재측정 필요", "--k": "2", "--reason": REASONS[2]}
 
 
 def test_tool_results_parsed(summary):
@@ -114,17 +142,75 @@ def test_non_shell_tool_is_flagged():
     assert calls[0]["allowed_command"] is False and calls[0]["tool"] is None
 
 
-# --- [SELECT_REASON] -------------------------------------------------------
-def test_select_reasons(summary):
+def test_batch_id_marks_calls_in_same_message(summary):
+    """같은 assistant 메시지(ID)에서 한꺼번에 부른 호출은 batch_id 가 같다. 이벤트가 나뉘어 있어도 메시지 ID 로 묶는다."""
+    assert [c["batch_id"] for c in summary["tool_calls"]] == ["m1", "m2", "m2", "m3"]
+
+
+# --- [SELECT_REASON]: 각 호출의 --reason 에서 만든다 -----------------------
+def test_select_reasons_from_reason_argument(summary):
     assert summary["select_reasons"] == [
-        "[SELECT_REASON] get_judgement: 첫 호출은 판정 확인",
-        "[SELECT_REASON] get_neighbor_trend: 같은 장비 이웃 확인",
-        "[SELECT_REASON] search_process_docs: 문서 근거",
+        f"[SELECT_REASON] get_judgement: {REASONS[0]}",
+        f"[SELECT_REASON] get_neighbor_trend: {REASONS[1]}",
+        f"[SELECT_REASON] search_process_docs: {REASONS[2]}",
     ]
-    calls = summary["tool_calls"]
-    assert [c["select_reason"] is not None for c in calls] == [True, True, True, False]
-    assert calls[1]["select_reason"].startswith("[SELECT_REASON] get_neighbor_trend")
-    assert summary["checks"]["select_reason_before_every_call"] is False
+    assert [c["reason"] for c in summary["tool_calls"]] == [*REASONS, None]
+    assert summary["checks"]["select_reason_before_every_call"] is False   # 마지막 호출에 --reason 없음
+
+
+def test_select_reason_check_true_when_every_call_has_reason():
+    events = [e for e in make_events(report_block()) if not _mentions(e, "t4")]
+    s = ra.summarize_events(events, WAFER)
+    assert s["checks"]["select_reason_before_every_call"] is True
+    assert s["checks"]["all_commands_allowed"] is True
+
+
+def _mentions(event, tid):
+    content = (event.get("message") or {}).get("content")
+    return isinstance(content, list) and any(
+        isinstance(b, dict) and tid in (b.get("id"), b.get("tool_use_id")) for b in content)
+
+
+@pytest.mark.parametrize("command", [
+    'python agent_tools.py get_judgement --wafer W-TEST --reason ""',
+    'python agent_tools.py get_judgement --wafer W-TEST --reason "   "',
+    "python agent_tools.py get_judgement --wafer W-TEST --reason",
+])
+def test_empty_reason_does_not_count(command):
+    s = ra.summarize_events([_assistant(_use("e1", "Bash", command), mid="m1")], WAFER)
+    assert s["tool_calls"][0]["reason"] is None and s["select_reasons"] == []
+    assert s["checks"]["select_reason_before_every_call"] is False
+
+
+def test_old_record_format_still_parses():
+    """--reason 이 없던 예전 기록: 깨지지 않고 읽히며, 본문 [SELECT_REASON] 줄은 참고용 필드에 남는다."""
+    s = ra.summarize_lines(to_lines(make_old_events(report_block())), WAFER)
+    calls = s["tool_calls"]
+    assert [c["tool"] for c in calls] == ["get_judgement", "get_neighbor_trend"]
+    assert [c["reason"] for c in calls] == [None, None] and [c["batch_id"] for c in calls] == [None, None]
+    assert s["select_reasons"] == []
+    assert s["select_reason_text_lines"] == ["[SELECT_REASON] get_judgement: 첫 호출은 판정 확인",
+                                             "[SELECT_REASON] get_neighbor_trend: 같은 장비 이웃 확인"]
+    assert s["checks"]["select_reason_before_every_call"] is False
+    assert s["report_json"] == REPORT and s["judgement_check"]["judgement_unchanged"] is True
+    json.dumps(s, ensure_ascii=False, allow_nan=False)
+
+
+EXISTING_RUNS = sorted((ROOT / "runs").glob("agent_*.jsonl"))
+
+
+@pytest.mark.skipif(not EXISTING_RUNS, reason="runs/ 에 기존 실행 기록이 없음")
+@pytest.mark.parametrize("path", EXISTING_RUNS, ids=lambda p: p.name)
+def test_existing_run_records_still_parse(path):
+    """runs/ 에 남아 있는 실제 실행 기록(커밋하지 않은 로컬 파일)도 예외 없이 요약된다."""
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    s = ra.summarize_lines(lines, "S0116")
+    json.dumps(s, ensure_ascii=False, allow_nan=False)
+    assert s["tool_calls"] and all(c["batch_id"] for c in s["tool_calls"])
+    for c in s["tool_calls"]:
+        has_reason = isinstance((c["args"] or {}).get("--reason"), str) and c["args"]["--reason"].strip()
+        assert (c["reason"] is not None) == bool(has_reason)
+    assert len(s["select_reasons"]) == sum(c["reason"] is not None for c in s["tool_calls"])
 
 
 # --- REPORT_JSON / 판정 대조 ------------------------------------------------
@@ -302,6 +388,25 @@ def test_guard_blocks_other_commands(command):
     assert ok is False and reason
 
 
+KOREAN_REASONS = ["첫 호출, 판정 확인.", "면저항 위치 9가 반복 이탈해 같은 장비 이웃 추이를 본다",
+                  "B 값·판정 수준 확인, 문서 근거 검색.", "'보류' 구간인지 확인"]
+
+
+@pytest.mark.parametrize("reason, quote", [(r, q) for r in KOREAN_REASONS for q in ('"', "'") if q not in r])
+def test_guard_allows_korean_reason(reason, quote):
+    for base in ("python agent_tools.py get_judgement --wafer S0116",
+                 'python agent_tools.py search_process_docs --query "가장자리 반복" --k 2'):
+        assert ra.guard.check_command(f"{base} --reason {quote}{reason}{quote}") == (True, "허용")
+
+
+@pytest.mark.parametrize("bad", [";", "&", "|", "<", ">", "$", "`", "(", ")", "{", "}"])
+def test_guard_blocks_special_chars_in_reason(bad):
+    for quote in ('"', "'"):
+        command = f"python agent_tools.py get_judgement --wafer S0116 --reason {quote}이유{bad}확인{quote}"
+        ok, why = ra.guard.check_command(command)
+        assert ok is False and "--reason" in why, command
+
+
 def _hook(payload: bytes):
     return subprocess.run([sys.executable, str(GUARD_SCRIPT)], input=payload, cwd=ROOT, capture_output=True,
                           timeout=60)
@@ -360,10 +465,11 @@ def _run(argv, cwd):
 
 
 @pytest.mark.parametrize("argv", [
-    ["get_judgement", "--wafer", "S0116"],
-    ["get_position_pattern", "--wafer", "S0116"],
-    ["search_process_docs", "--query", "가장자리 반복 측정", "--k", "3"],
-    ["get_judgement", "--wafer", "NO_SUCH_WAFER"],                    # 오류 출력·종료 코드도 같아야 함
+    ["get_judgement", "--wafer", "S0116", "--reason", "첫 호출, 판정 확인."],
+    ["get_position_pattern", "--wafer", "S0116", "--reason", "위치별 z 확인"],
+    ["search_process_docs", "--query", "가장자리 반복 측정", "--k", "3", "--reason", "문서 근거·확인"],
+    ["get_judgement", "--wafer", "NO_SUCH_WAFER", "--reason", "x"],   # 오류 출력·종료 코드도 같아야 함
+    ["get_judgement", "--wafer", "S0116"],                            # --reason 없음 오류도 같아야 함
 ])
 def test_relay_matches_direct_run(tmp_path, argv):
     sandbox = tmp_path / "sandbox"
@@ -388,9 +494,9 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 
 @pytest.mark.parametrize("argv", [
-    ["get_judgement", "--wafer", "S0116"],
-    ["get_neighbor_trend", "--wafer", "S0116", "--n", "20"],
-    ["search_process_docs", "--query", "재측정"],
+    ["get_judgement", "--wafer", "S0116", "--reason", "판정 확인"],
+    ["get_neighbor_trend", "--wafer", "S0116", "--n", "20", "--reason", "이웃 추이 확인"],
+    ["search_process_docs", "--query", "재측정", "--reason", "문서 근거 확인"],
 ])
 def test_relay_reads_only_allowed_files(tmp_path, argv):
     """중계 파일로 실행해도 프로젝트 데이터는 허용 파일 세 가지만 연다."""
@@ -463,10 +569,15 @@ def test_system_prompt_has_required_parts():
     text = SYSTEM_PROMPT.read_text(encoding="utf-8")
     for t in TOOLS + FINDING_TAGS:
         assert t in text, t
-    for s in ("[SELECT_REASON]", "<REPORT_JSON>", "</REPORT_JSON>", "used_values", "review_priority",
+    for s in ("<REPORT_JSON>", "</REPORT_JSON>", "used_values", "review_priority",
               "cause_candidates", "citations", "report_text", "judgement", "[DOC-0x]", "--n", "--wafer",
-              "--equipment", "--query", "consecutive_rise_count", "edge_definition", "H4"):
+              "--equipment", "--query", "consecutive_rise_count", "edge_definition", "H4",
+              "검색어도 한국어로 쓴다"):
         assert s in text, s
+    # 이유는 --reason 인자로 받는다: 도구 표의 다섯 형식 모두에 있고, 본문 [SELECT_REASON] 줄 규칙은 없다
+    assert text.count('--reason "<이 도구를 고른 이유>"') == len(TOOLS)
+    assert "모든 도구 호출에 --reason을 붙여" in text
+    assert "[SELECT_REASON]" not in text
     for s in ("'원인은'", "'원인이다'", "'때문이다'", "'때문에 발생'", "'확정'", "'틀림없'", "'명백히'", "'확실히'",
               "'확정할 수 없'", "'확정하지 않'", "'원인을 단정할 수 없'"):
         assert s in text, s

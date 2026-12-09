@@ -42,7 +42,7 @@ streamlit run app.py
 | `app_logic.py` | 앱 표시용 데이터 구성(판정 호출, 요약 표, 성적표, 웨이퍼 상세). Streamlit에 의존하지 않는다. |
 | `app.py` | Streamlit 화면. |
 | `tests/test_app.py` | 앱 표시 판정과 `judge_wafer` 일치, 규칙 지문, 규칙 불일치 처리를 검증한다. |
-| `agent_tools.py` | 에이전트 도구 5개 CLI. `python agent_tools.py <도구이름> [인자]`, 결과는 UTF-8 JSON 한 개, 오류는 `{"error": ...}`와 종료 코드 1. 가상 샘플 웨이퍼, `criteria.json`, `docs/DOC-0*.md`만 읽는다. |
+| `agent_tools.py` | 에이전트 도구 5개 CLI. `python agent_tools.py <도구이름> [인자] --reason "<고른 이유>"`(`--reason` 필수, 출력 JSON의 `reason`에 그대로 담음), 결과는 UTF-8 JSON 한 개, 오류는 `{"error": ...}`와 종료 코드 1. 가상 샘플 웨이퍼, `criteria.json`, `docs/DOC-0*.md`만 읽는다. |
 | `docs/DOC-01.md`~`DOC-05.md` | 근거 문서(요약, 확인할 것). `search_process_docs`가 검색한다. |
 | `tests/test_agent_tools.py` | 정답 파일 차단 상태에서 도구 실행, 문서에 숫자 없음, 이웃 추이 값 대조, JSON 출력을 검증한다. |
 | `run_agent.py` | 에이전트 실행기. `python run_agent.py --wafer <ID> --label <라벨>`. claude CLI를 `-p`, stream-json으로 프로젝트 밖 폴더(`~/.pvd_agent_sandbox`)에서 띄운다. 원본을 `runs/agent_<라벨>_<YYYYMMDD-HHMMSS>.jsonl`, 요약을 같은 이름의 `_summary.json`으로 새로 만든다(덮어쓰지 않음). 실행 직전에 그 폴더부터 드라이브 루트까지와 `~/.claude/`에 CLAUDE.md가 있는지 검사해 `context_isolation`에 적고, 있으면 실행하지 않는다. |

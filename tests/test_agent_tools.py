@@ -52,8 +52,20 @@ def _target(scenario, sid):
     return next(w for w, _, role in scenario[sid] if role == "target")
 
 
-def _call(*argv):
-    text, code = at.run(list(argv))
+TEST_REASON = "테스트 호출, 이유 확인."
+TOOL_ARGS = {                                                   # 도구별 최소 인자 (--reason 제외)
+    "get_judgement": ["--wafer", "S0116"],
+    "get_neighbor_trend": ["--wafer", "S0116"],
+    "get_equipment_profile": ["--equipment", "equipment_6"],
+    "get_position_pattern": ["--wafer", "S0116"],
+    "search_process_docs": ["--query", "재측정"],
+}
+
+
+def _call(*argv, reason=TEST_REASON):
+    """at.run 호출. --reason 은 필수라 기본으로 붙인다(reason=None 이면 붙이지 않음)."""
+    extra = [] if reason is None else ["--reason", reason]
+    text, code = at.run([*argv, *extra])
     return json.loads(text), code
 
 
@@ -273,8 +285,10 @@ def test_rule_mismatch_stops_judgement(scenario, monkeypatch):
 # ---------------------------------------------------------------------------
 # CLI: UTF-8 JSON 한 개, 오류는 종료 코드 1
 # ---------------------------------------------------------------------------
-def _cli(*argv):
-    p = subprocess.run([sys.executable, str(TOOL_SRC), *argv], cwd=ROOT, capture_output=True, timeout=120)
+def _cli(*argv, reason=TEST_REASON):
+    extra = [] if reason is None else ["--reason", reason]
+    p = subprocess.run([sys.executable, str(TOOL_SRC), *argv, *extra], cwd=ROOT, capture_output=True,
+                       timeout=120)
     text = p.stdout.decode("utf-8")
     assert len(text.strip().splitlines()) == 1, text
     return json.loads(text), p.returncode
@@ -382,3 +396,35 @@ def test_consecutive_rise_note_field(scenario):
         out, _ = _call("get_neighbor_trend", "--wafer", _target(scenario, sid))
         assert out["consecutive_rise_note"] == "크기와 무관한 증가 횟수다. 추세 근거로 쓸 때는 B 값 수준과 판정을 함께 본다."
         assert "consecutive_rise_count" in out
+
+
+# ---------------------------------------------------------------------------
+# --reason: 모든 도구에 필수, 출력에 그대로 포함
+# ---------------------------------------------------------------------------
+REASON_ERR = "--reason에 이 도구를 고른 이유를 한 줄로 적어 다시 호출하세요"
+
+
+@pytest.mark.parametrize("tool", list(TOOL_ARGS))
+@pytest.mark.parametrize("reason_args", [[], ["--reason", ""], ["--reason", "   "], ["--reason"]],
+                         ids=["없음", "빈 문자열", "공백", "값 없음"])
+def test_reason_missing_or_empty_is_error(tool, reason_args):
+    text, code = at.run([tool, *TOOL_ARGS[tool], *reason_args])
+    assert code == 1 and json.loads(text) == {"error": REASON_ERR}
+
+
+@pytest.mark.parametrize("tool", list(TOOL_ARGS))
+def test_reason_is_echoed_and_output_otherwise_unchanged(tool):
+    reason = "B 값이 보류 구간이라 확인, 위치·추세 점검."
+    out, code = _call(tool, *TOOL_ARGS[tool], reason=reason)
+    assert code == 0 and out["tool"] == tool and out["reason"] == reason
+    # reason 을 빼면 도구 함수를 직접 부른 결과와 같다(판정·계산은 그대로)
+    a = at._parser().parse_args([tool, *TOOL_ARGS[tool]])
+    direct = json.loads(json.dumps(pc.jsonable(at._call_tool(a)), ensure_ascii=False, allow_nan=False))
+    assert {k: v for k, v in out.items() if k != "reason"} == direct
+
+
+def test_reason_cli():
+    out, code = _cli("get_judgement", "--wafer", "S0116", reason=None)
+    assert code == 1 and out == {"error": REASON_ERR}
+    out, code = _cli("get_judgement", "--wafer", "S0116", reason="첫 호출, 판정 확인.")
+    assert code == 0 and out["reason"] == "첫 호출, 판정 확인." and out["wafer_id"] == "S0116"
