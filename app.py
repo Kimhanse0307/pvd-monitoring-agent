@@ -112,6 +112,7 @@ def page_summary(wafers, crit, results, check, truth):
 
     st.divider()
     st.header("성적표")
+    st.html(KEY_NUMBER_STYLE)
     scorecard_real(crit)
     st.divider()
     scorecard_sample(wafers, results, truth, check)
@@ -119,18 +120,25 @@ def page_summary(wafers, crit, results, check, truth):
     scorecard_eval()
 
 
-def key_number(label: str, value: str, text: str):
-    """영역 맨 위: 핵심 숫자 하나(테두리 metric)와 영역 설명. 좁은 화면에서는 세로로 쌓인다.
-    metric 값은 한 줄(넘치면 말줄임)이라, 사이드바가 열린 중간 폭에서도 값이 들어가게 반반으로 나눈다."""
+# 핵심 숫자 metric 값은 기본이 한 줄·말줄임이라, 칸이 좁으면(사이드바가 열린 900px 폭 등) 값이 잘린다.
+# 핵심 숫자 칸(st-key-keynum_*) 안의 값만 띄어쓰기에서 줄바꿈되게 한다(단어 중간은 끊지 않음).
+KEY_NUMBER_STYLE = ("<style>[class*='st-key-keynum_'] [data-testid='stMetricValue'], "
+                    "[class*='st-key-keynum_'] [data-testid='stMetricValue'] * "
+                    "{white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all;}</style>")
+
+
+def key_number(label: str, value: str, text: str, key: str):
+    """영역 맨 위: 핵심 숫자 하나(테두리 metric)와 영역 설명. 좁은 화면에서는 세로로 쌓인다."""
     left, right = st.columns(2)
-    left.metric(label, value, border=True)
+    with left, st.container(key=f"keynum_{key}"):
+        st.metric(label, value, border=True)
     right.write(text)
 
 
 def scorecard_real(crit):
     rs = al.real_scorecard(crit)
     st.subheader("영역 A · " + al.REAL_LABEL)
-    key_number("우리 규칙: 사람에게 감", f"{rs['to_human']:,}장", al.REAL_TEXT)
+    key_number("우리 규칙: 사람 검토", f"{rs['to_human']:,}장", al.REAL_TEXT, "a")
 
     c1, c3 = st.columns(2)
     c1.metric("일반 3σ 경보", f"{rs['a_alarm']:,}장")
@@ -163,8 +171,10 @@ def scorecard_sample(wafers, results, truth, check):
         st.write(al.SAMPLE_TEXT)
         st.error(al.SCORING_STOPPED)
         return
-    key_number("보류 대상 → 보류 판정", ss["held_text"], al.SAMPLE_TEXT)
-    st.metric("보류 대상을 anomaly로 판정", f"{ss['hold_as_anomaly']}건")
+    key_number("규칙 로직 단위 테스트", ss["total_text"], al.SAMPLE_TEXT, "b")   # 아래 케이스별 건수의 합
+    c1, c2 = st.columns(2)
+    c1.metric("보류 대상 → 보류 판정", ss["held_text"])
+    c2.metric("보류 대상을 anomaly로 판정", f"{ss['hold_as_anomaly']}건")
     st.caption(f"보류 대상 = {', '.join(al.HOLD_TARGET_CASES)} 케이스. 보류 = hold_borderline, "
                "hold_measurement, hold_missing 중 하나.")
     st.dataframe(ss["per_case"], hide_index=True, width="stretch")
@@ -181,7 +191,7 @@ def scorecard_eval():
         st.info(al.EVAL_MISSING)
         return
     ev = al.eval_scorecard(scores)
-    key_number("실행", f"{ev['n_runs']}회", al.EVAL_TEXT)
+    key_number("실행", f"{ev['n_runs']}회", al.EVAL_TEXT, "c")
     left, right = st.columns([3, 2])
     with left:
         st.markdown("**항목 × 시나리오(통과 건수/실행 건수)**")

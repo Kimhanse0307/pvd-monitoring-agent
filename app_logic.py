@@ -179,22 +179,28 @@ def real_scorecard(crit: dict) -> dict:
 
 
 def sample_scorecard(wafers: pd.DataFrame, results: list, truth: pd.DataFrame, check: dict) -> dict | None:
-    """영역 B: 정답 파일로 채점. 규칙 지문 불일치면 채점하지 않고 None."""
+    """영역 B: 정답 파일로 채점. 규칙 지문 불일치면 채점하지 않고 None.
+    합계(total_*)는 케이스별 표의 건수(결과 칸의 k/n)를 더한 값이다. 판정을 다시 세지 않는다."""
     if not check["match"]:
         return None
     case = wafers["wafer_id"].map(truth.set_index("wafer_id")["case_type"])
     dec = pd.Series([r["wafer_decision"] for r in results], index=wafers.index)
-    rows = []
+    rows, counts = [], []
     for c, exp in EXPECTED_DECISION.items():
         sel = case == c
         n = int(sel.sum())
         k = int((dec[sel] == exp).sum())
         rows.append({"케이스": c, "기대 판정": exp, "결과": match_text(k, n)})
+        counts.append((k, n))
+    total_k = sum(k for k, _ in counts)
+    total_n = sum(n for _, n in counts)
     hold_sel = case.isin(HOLD_TARGET_CASES)
     n_hold = int(hold_sel.sum())
     held = int(dec[hold_sel].isin(pc.HOLD_DECISIONS).sum())
     wrong_anomaly = int((dec[hold_sel] == "anomaly").sum())
-    return {"per_case": pd.DataFrame(rows), "n_hold_targets": n_hold, "held": held,
+    return {"per_case": pd.DataFrame(rows), "case_counts": counts,
+            "total_matched": total_k, "total_n": total_n, "total_text": match_text(total_k, total_n),
+            "n_hold_targets": n_hold, "held": held,
             "held_text": match_text(held, n_hold), "hold_as_anomaly": wrong_anomaly}
 
 

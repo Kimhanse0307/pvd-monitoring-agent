@@ -57,8 +57,10 @@ def fixed_runs(tmp_path):
 
 # ---------------------------------------------------------------------------
 # 화면 1: 영역마다 핵심 숫자가 먼저, 숫자는 배치 변경 전과 같음
+# (영역 A 핵심 숫자 라벨은 '사람 검토', 영역 B 핵심 숫자는 케이스별 건수의 합 — 화면 1 문구 수정 뒤 출력값)
 # ---------------------------------------------------------------------------
-PAGE1_AREA_AB = {"우리 규칙: 사람에게 감": "33장", "일반 3σ 경보": "41장", "사람 검토 비율": "0.63%",
+PAGE1_AREA_AB = {"우리 규칙: 사람 검토": "33장", "일반 3σ 경보": "41장", "사람 검토 비율": "0.63%",
+                 "규칙 로직 단위 테스트": "200/200건 일치",
                  "보류 대상 → 보류 판정": "16/16건 일치", "보류 대상을 anomaly로 판정": "0건"}
 AREA_A_COUNTS = [0, 2, 31, 0, 5175]                 # 웨이퍼 판정 분포(anomaly, hold_borderline, …, normal)
 AREA_A_CROSSTAB = [[5, 36], [28, 5139]]
@@ -78,17 +80,42 @@ def test_page1_area_a_b_key_numbers_first_and_unchanged(monkeypatch, tmp_path):
     assert {m.label: m.value for m in at.metric} == PAGE1_AREA_AB
     wafers, crit = al.load_inputs()
     rs = al.real_scorecard(crit)
-    assert PAGE1_AREA_AB["우리 규칙: 사람에게 감"] == f"{rs['to_human']:,}장"
+    assert PAGE1_AREA_AB["우리 규칙: 사람 검토"] == f"{rs['to_human']:,}장"
     assert PAGE1_AREA_AB["일반 3σ 경보"] == f"{rs['a_alarm']:,}장"
 
     assert list(_table(at, ["판정", "설명", "웨이퍼 수"])["웨이퍼 수"]) == AREA_A_COUNTS
     assert _table(at, ["우리 규칙: 사람에게 감", "우리 규칙: 정상"]).to_numpy().tolist() == AREA_A_CROSSTAB
     assert list(_table(at, ["구분", "웨이퍼 수", "설명"])["웨이퍼 수"]) == AREA_A_WHY
-    per_case = list(_table(at, ["케이스", "기대 판정", "결과"])["결과"])
-    assert per_case == AREA_B_PER_CASE
-    # 케이스별 건수를 더하면 가상 샘플 전체 장수다. 화면에는 합계(200/200)를 새로 표시하지 않는다.
-    assert sum(int(re.match(r"\d+/(\d+)", t).group(1)) for t in per_case) == len(wafers) == 200
-    assert not any("200/200" in str(e.value) for e in (*at.markdown, *at.caption))
+    assert list(_table(at, ["케이스", "기대 판정", "결과"])["결과"]) == AREA_B_PER_CASE
+
+
+def _match_counts(text: str) -> tuple[int, int]:
+    k, n = re.fullmatch(r"(\d+)/(\d+)건 일치", text).groups()
+    return int(k), int(n)
+
+
+def test_page1_area_b_total_is_sum_of_per_case_counts(monkeypatch, tmp_path):
+    """영역 B 핵심 숫자 = 화면의 케이스별 결과(k/n)를 더한 값. 판정을 다시 세지 않고 표의 건수를 더한다."""
+    at = _run(monkeypatch, tmp_path)
+    shown = {m.label: m.value for m in at.metric}
+    per_case = [_match_counts(t) for t in _table(at, ["케이스", "기대 판정", "결과"])["결과"]]
+    total_k, total_n = _match_counts(shown["규칙 로직 단위 테스트"])
+    assert (total_k, total_n) == (sum(k for k, _ in per_case), sum(n for _, n in per_case))
+    assert shown["규칙 로직 단위 테스트"] == "200/200건 일치"
+    assert [(m.label, m.value) for m in at.get_by_key("keynum_b").metric] == [("규칙 로직 단위 테스트", "200/200건 일치")]
+    assert [m.label for m in at.get_by_key("keynum_a").metric] == ["우리 규칙: 사람 검토"]
+    wafers, crit = al.load_inputs()
+    assert total_n == len(wafers)                            # 케이스별 표가 가상 샘플 전체를 덮는다
+
+    results, check = al.judge_all(wafers, crit)
+    ss = al.sample_scorecard(wafers, results, al.load_truth(), check)
+    assert ss["case_counts"] == [_match_counts(t) for t in ss["per_case"]["결과"]]
+    assert (ss["total_matched"], ss["total_n"]) == (total_k, total_n)
+    assert ss["total_text"] == al.match_text(total_k, total_n)
+    # 핵심 숫자 아래 세부: 보류 대상 → 보류 판정
+    labels = [m.label for m in at.metric]
+    assert labels.index("규칙 로직 단위 테스트") + 1 == labels.index("보류 대상 → 보류 판정")
+    assert shown["보류 대상 → 보류 판정"] == ss["held_text"] == "16/16건 일치"
 
 
 def test_page1_area_c_key_number_from_scores_file(monkeypatch):
