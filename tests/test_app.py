@@ -197,12 +197,14 @@ def test_missing_reason_reads_constant(inputs, monkeypatch):
 
 
 def test_no_outdated_plan_wording():
-    """지난 날짜의 '예정' 문구가 앱 화면 문구에 남아 있지 않다. 화면 2의 보고서 초안 자리는 화면 3을 안내한다."""
+    """지난 날짜의 '예정' 문구가 앱 화면 문구에 남아 있지 않다. 화면 2에는 보고서 초안 칸과 그 안내가 없다."""
     for name in ("app.py", "app_logic.py"):
-        assert "예정" not in (ROOT / name).read_text(encoding="utf-8"), name
-    assert "화면 3" in al.REPORT_DRAFT_NOTE
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "예정" not in text and "보고서 초안" not in text, name
+    assert not hasattr(al, "REPORT_DRAFT_NOTE")
     at = _run_app(page="화면 2: 웨이퍼 상세")
-    assert al.REPORT_DRAFT_NOTE in [c.value for c in at.caption]
+    assert not at.text_area
+    assert not any("보고서 초안" in e.value for e in (*at.markdown, *at.caption))
 
 
 def test_demo_targets_cover_each_case(inputs):

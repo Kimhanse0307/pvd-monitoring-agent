@@ -52,6 +52,12 @@ def go_detail(wafer_id):
     st.session_state["wafer"] = wafer_id
 
 
+def go_agent(run_id):
+    """화면 2 → 화면 3. go_detail 과 같은 방식(버튼 on_click 에서 화면과 선택 값을 세션 상태에 넣음)."""
+    st.session_state["page"] = PAGE_AGENT
+    st.session_state["agent_run"] = run_id
+
+
 # ---------------------------------------------------------------------------
 # 공통 표시 조각
 # ---------------------------------------------------------------------------
@@ -141,12 +147,13 @@ def scorecard_real(crit):
     key_number("우리 규칙: 사람 검토", f"{rs['to_human']:,}장", al.REAL_TEXT, "a")
 
     c1, c3 = st.columns(2)
-    c1.metric("일반 3σ 경보", f"{rs['a_alarm']:,}장")
-    c3.metric("사람 검토 비율", f"{rs['review_ratio']:.2%}")
-    st.caption(f"사람 검토 비율 = 사람 검토 대상(anomaly + hold_*) {rs['review_count']:,}장 ÷ 전체 {rs['n']:,}장. "
-               f"일반 3σ 경보 = 두께({rs['a_per_metric']['thickness']}장) 또는 면저항"
-               f"({rs['a_per_metric']['resistance']}장) 지표 B가 학습 구간 평균 + 3×표준편차를 넘은 웨이퍼. "
-               f"{rs['triage_note']}.")
+    with c1:
+        st.metric("일반 3σ 경보", f"{rs['a_alarm']:,}장")
+        st.caption(al.alert_note(rs))
+    with c3:
+        st.metric("사람 검토 비율", f"{rs['review_ratio']:.2%}")
+        st.caption(al.review_ratio_note(rs))
+    st.caption(al.REVIEW_RATIO_SCOPE)
 
     left, right = st.columns(2)
     with left:
@@ -301,11 +308,6 @@ def page_detail(wafers, crit, results, check, truth):
     if not check["match"]:
         st.caption("규칙 불일치 상태이므로 z값은 참고로만 표시하며 판정에 쓰지 않았습니다.")
 
-    st.markdown("**보고서 초안**")
-    st.text_area("보고서 초안", value="", height=120, disabled=True, label_visibility="collapsed",
-                 key=f"report_{wid}")
-    st.caption(al.REPORT_DRAFT_NOTE)
-
     with st.expander("채점용 정답(가상 데이터)"):
         t = truth[truth["wafer_id"] == wid]
         if t.empty:
@@ -314,6 +316,14 @@ def page_detail(wafers, crit, results, check, truth):
             st.markdown(f"case_type: **{t.iloc[0]['case_type']}**")
             st.dataframe(t, hide_index=True, width="stretch")
             st.caption("판정 함수는 이 정답을 읽지 않습니다.")
+
+    # 맨 아래: 이 웨이퍼의 에이전트 조사 기록(runs/)이 있을 때만 안내와 화면 3 이동 버튼
+    wafer_runs = al.runs_by_wafer().get(wid, [])
+    if wafer_runs:
+        with st.container(border=True, key="wafer_runs"):
+            st.markdown(al.WAFER_RUNS_NOTE.format(n=len(wafer_runs)))
+            st.button(al.WAFER_RUNS_BUTTON, key="go_agent_runs", on_click=go_agent,
+                      args=(al.preferred_run(wafer_runs),))
 
 
 # ---------------------------------------------------------------------------
@@ -343,7 +353,9 @@ def page_agent():
         st.warning("runs/에 실행 기록(*_summary.json)이 없습니다.")
     else:
         by_id = {r["run_id"]: r for r in runs}
-        run_id = st.selectbox("기록 선택", list(by_id), index=al.default_run_index(runs),
+        if st.session_state.get("agent_run") not in by_id:   # 화면 2 버튼이 고른 기록이 있으면 그대로(wafer 와 같은 방식)
+            st.session_state["agent_run"] = runs[al.default_run_index(runs)]["run_id"]
+        run_id = st.selectbox("기록 선택", list(by_id),
                               format_func=lambda rid: al.run_option_label(by_id[rid]), key="agent_run")
         st.caption(al.md_escape(f"{al.run_count_text(runs)}. {al.RUN_KIND_HELP}"))   # eval_*·rewrite_demo_* 가 기울임이 되지 않게
         try:

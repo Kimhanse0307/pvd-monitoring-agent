@@ -55,7 +55,8 @@ EXPECTED_DECISION = {
 }
 HOLD_TARGET_CASES = ("borderline", "missing_fail", "measurement_suspect", "repeat_spike")
 EQUIP_WARN_P = f"P{round(pc.EQF_WARN_QUANTILE * 100, 6):g}"   # 장비 점검 주의 기준 분위수 표기(P95), 상수에서 읽음
-REPORT_DRAFT_NOTE = "이 화면에는 보고서 초안을 표시하지 않습니다. 에이전트 조사 기록은 화면 3에서 볼 수 있습니다."
+WAFER_RUNS_NOTE = "이 웨이퍼의 에이전트 조사 기록이 있습니다({n}건). 화면 3에서 볼 수 있습니다."
+WAFER_RUNS_BUTTON = "화면 3에서 이 웨이퍼 기록 보기"
 SIDEBAR_NOTE = ("판정: pvd_core.judge_wafer (통계 기준). 배포 앱은 LLM을 직접 부르지 않습니다. "
                 "에이전트 조사는 로컬 실행 기록을 재생합니다(화면 3).")
 DEMO_BUTTONS = (("기준 초과", "anomaly_edge"), ("경계", "borderline"),
@@ -65,6 +66,19 @@ REAL_LABEL = "실데이터 기준(Zenodo PVD AlCu, 5,208장)"
 REAL_TEXT = ("실데이터에서는 자동 이상 판정이 0장이었고, 사람에게 넘긴 건은 경계 보류와 측정 오류 의심이 중심이었습니다. "
              "이 영역은 실데이터로 경보 수와 사람 검토 부담, 검토 대상 구성의 변화를 보여 줍니다.")
 REAL_FOOTNOTE = "정답 라벨이 없는 실데이터에서의 비교입니다."
+REVIEW_RATIO_SCOPE = "모든 웨이퍼를 사람이 확인할 때와 비교한 검토 대상 비율이며, 실제 업무 시간을 잰 값은 아닙니다."
+
+
+def alert_note(rs: dict) -> str:
+    """영역 A '일반 3σ 경보' 아래 한 줄. 숫자는 real_scorecard(criteria.json)와 pc.ALERT_SIGMA_K 에서 읽는다."""
+    per = rs["a_per_metric"]
+    return (f"두께({per['thickness']:,}장)나 면저항({per['resistance']:,}장) 중 하나라도 "
+            f"'학습 구간 평균 + {pc.ALERT_SIGMA_K:g}×표준편차'를 넘은 웨이퍼(겹치는 웨이퍼는 한 번만 셈)")
+
+
+def review_ratio_note(rs: dict) -> str:
+    """영역 A '사람 검토 비율' 아래 한 줄(코드명 대신 한국어: 이상 = anomaly, 보류 = hold_*)."""
+    return f"사람 검토 대상 {rs['review_count']:,}장(이상 + 보류) ÷ 전체 {rs['n']:,}장"
 WHY_TEXT = {
     "a_only": "정규 가정 한계 안에서는 경보였지만 로그정규 기준으로는 평소 범위 안",
     "both": "기준 근처(경계)이거나 한 점 이탈",
@@ -166,7 +180,6 @@ def real_scorecard(crit: dict) -> dict:
         "anomaly": int(ac["method_B"]["anomaly_count"]),
         "review_count": int(tr["review_count"]),
         "review_ratio": float(tr["review_ratio"]),
-        "triage_note": tr["note"],
         "crosstab": pd.DataFrame(
             {"우리 규칙: 사람 검토": [both, b_only], "우리 규칙: 정상": [a_only, neither]},
             index=["일반 3σ 경보 O", "일반 3σ 경보 X"]),
@@ -465,6 +478,29 @@ def outcome_color(outcome) -> str:
 def run_count_text(runs: list[dict]) -> str:
     """종류별 기록 수: '개발 실행 4건 · 평가 실행 9건 · 시연(주입) 1건'. 0건인 종류도 보인다."""
     return " · ".join(f"{k} {sum(r['kind'] == k for r in runs)}건" for k in RUN_KIND_ORDER)
+
+
+def runs_by_wafer(runs_dir=None) -> dict[str, list[dict]]:
+    """웨이퍼 ID → 그 웨이퍼를 조사한 실행 기록(개발·평가·시연, list_runs 순서). summary 의 wafer_id 만 쓴다.
+    읽지 못한 파일(쓰는 중 등)은 건너뛴다."""
+    out: dict[str, list[dict]] = {}
+    for r in list_runs(runs_dir):
+        try:
+            wid = load_run(r["path"]).get("wafer_id")
+        except (OSError, ValueError):
+            continue
+        if wid:
+            out.setdefault(str(wid), []).append(r)
+    return out
+
+
+def preferred_run(runs: list[dict]) -> str:
+    """화면 2에서 화면 3으로 넘어갈 때 미리 고를 기록: 기본 기록이 있으면 그것, 없으면 첫 평가 실행, 없으면 첫 항목."""
+    ids = [r["run_id"] for r in runs]
+    if DEFAULT_RUN_ID in ids:
+        return DEFAULT_RUN_ID
+    evals = [r["run_id"] for r in runs if r["kind"] == RUN_KIND_EVAL]
+    return evals[0] if evals else ids[0]
 
 
 def run_option_label(run: dict) -> str:
