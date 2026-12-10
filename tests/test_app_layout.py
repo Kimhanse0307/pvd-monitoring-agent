@@ -84,7 +84,9 @@ def test_page1_area_a_b_key_numbers_first_and_unchanged(monkeypatch, tmp_path):
     assert PAGE1_AREA_AB["일반 3σ 경보"] == f"{rs['a_alarm']:,}장"
 
     assert list(_table(at, ["판정", "설명", "웨이퍼 수"])["웨이퍼 수"]) == AREA_A_COUNTS
-    assert _table(at, ["우리 규칙: 사람에게 감", "우리 규칙: 정상"]).to_numpy().tolist() == AREA_A_CROSSTAB
+    crosstab = _table(at, ["우리 규칙: 사람 검토", "우리 규칙: 정상"])
+    assert crosstab.to_numpy().tolist() == AREA_A_CROSSTAB
+    assert list(crosstab.index) == ["일반 3σ 경보 O", "일반 3σ 경보 X"]
     assert list(_table(at, ["구분", "웨이퍼 수", "설명"])["웨이퍼 수"]) == AREA_A_WHY
     assert list(_table(at, ["케이스", "기대 판정", "결과"])["결과"]) == AREA_B_PER_CASE
 
@@ -284,3 +286,44 @@ def test_sidebar_note(monkeypatch, tmp_path):
     assert at.sidebar.caption[0].value == al.SIDEBAR_NOTE
     for name in ("app.py", "app_logic.py"):
         assert "LLM 미연결" not in (ROOT / name).read_text(encoding="utf-8"), name
+
+
+# ---------------------------------------------------------------------------
+# '사람에게 감' 대신 '사람 검토'(영역 A 핵심 숫자·교차표)
+# ---------------------------------------------------------------------------
+OLD_REVIEW_WORD = "사람에게 감"
+
+
+def _all_screen_text(at) -> str:
+    """화면에 그려진 모든 요소의 글자(요소 proto 의 문자열 필드)와 표의 열·행 이름·칸."""
+    text_format = pytest.importorskip("google.protobuf.text_format")
+    parts = []
+
+    def walk(node):
+        proto = getattr(node, "proto", None)
+        if proto is not None:
+            parts.append(text_format.MessageToString(proto, as_utf8=True))
+        for child in (getattr(node, "children", None) or {}).values():
+            walk(child)
+
+    walk(at.main)
+    walk(at.sidebar)
+    for df in at.dataframe:
+        v = df.value
+        parts += [str(c) for c in v.columns] + [str(i) for i in v.index] + [str(x) for x in v.to_numpy().ravel()]
+    return "\n".join(parts)
+
+
+@pytest.mark.parametrize("name", ["app.py", "app_logic.py"])
+def test_app_sources_have_no_old_review_word(name):
+    assert OLD_REVIEW_WORD not in (ROOT / name).read_text(encoding="utf-8"), name
+
+
+@pytest.mark.parametrize("page", ["화면 1: 판정 요약", PAGE_DETAIL, PAGE_AGENT])
+def test_screens_have_no_old_review_word(monkeypatch, fixed_runs, page):
+    at = _run(monkeypatch, fixed_runs, page=page)
+    text = _all_screen_text(at)
+    assert "가상 샘플" in text                                   # 검사기가 글자를 실제로 읽는지
+    assert OLD_REVIEW_WORD not in text
+    if page == "화면 1: 판정 요약":
+        assert "우리 규칙: 사람 검토" in text

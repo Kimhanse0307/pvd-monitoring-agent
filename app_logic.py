@@ -168,7 +168,7 @@ def real_scorecard(crit: dict) -> dict:
         "review_ratio": float(tr["review_ratio"]),
         "triage_note": tr["note"],
         "crosstab": pd.DataFrame(
-            {"우리 규칙: 사람에게 감": [both, b_only], "우리 규칙: 정상": [a_only, neither]},
+            {"우리 규칙: 사람 검토": [both, b_only], "우리 규칙: 정상": [a_only, neither]},
             index=["일반 3σ 경보 O", "일반 3σ 경보 X"]),
         "why": pd.DataFrame({
             "구분": ["일반 3σ만 검토 대상", "둘 다 검토 대상", "우리 규칙만 검토 대상"],
