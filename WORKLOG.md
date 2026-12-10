@@ -1679,3 +1679,28 @@ app.py:
 - 같은 흐름을 S0116("(8건)")으로도 해 보았다. 화면 3에서 agent_eval_A1_20261209-144629가 보였다.
 
 `python -m pytest -q`: **428 passed** (419 + 9). `run_eval.py --check`: 동결 해시 일치(10개 파일).
+
+## 2026-12-10 (23) CLAUDE.md 현재 상태(인계) 절
+
+시작 전 상태:
+- `git status --short` 출력 없음.
+- `run_eval.py --check`: "동결 해시 일치: 10개 파일".
+- `pytest -q`: 428 passed.
+
+한 일:
+- CLAUDE.md 끝에 '현재 상태(인계)' 절을 새로 썼다. 새 세션이 CLAUDE.md만 읽고 이어갈 수 있게 하려는 것이다.
+- 소제목: 커밋과 push, 테스트와 동결, 실데이터 판정 결과, 고정 평가 9회, 앱, 지킬 규칙(인계 요약), 남은 일, 새 세션 첫 지시문.
+- 이미 CLAUDE.md에 있는 명령·구조·규칙은 다시 쓰지 않고 해당 절을 가리켰다.
+
+숫자를 옮긴 곳:
+- git log·status: `git log --oneline -5`, `git status -sb`("ahead 1").
+- pytest·동결: pytest 출력, `run_eval.py --check`, `agent/FROZEN.json`.
+- 실데이터·9회 평가: `outputs/criteria.json`, `runs/eval_scores.md`.
+- 주입 시연: `runs/agent_rewrite_demo_A_20261209-154718_summary.json`.
+- 화면 수치: 앱을 AppTest로 그린 화면 1 출력, `app_logic.runs_by_wafer`·`list_runs` 출력(기록 14개, S0116 8건, S0025 3건, S0119 3건).
+
+확인하지 못한 것:
+- 배포 주소는 저장소, WORKLOG, 커밋 메시지에서 찾지 못해 "확인하지 않음"으로 적었다. 사람이 채워야 한다.
+- 규칙 지문 불일치 화면의 캡처 방법은 정하지 않았다. 앱은 criteria.json 경로가 고정이고, 이 화면은 테스트(`test_rule_mismatch_in_app`)에서 임시 사본으로만 만든다.
+
+바꾼 파일: CLAUDE.md, WORKLOG.md만. 코드·기록·동결 파일은 그대로다.
