@@ -1770,3 +1770,61 @@ app.py:
 `python -m pytest -q`: **439 passed** (428 + 11). `run_eval.py --check`: 동결 해시 일치(10개 파일).
 
 바꾼 파일: app.py, app_logic.py, tests/test_app_rule_demo.py(새 파일), README.md, CLAUDE.md, WORKLOG.md. 0단계 커밋에서는 tests 4개와 WORKLOG.md를 바꿨다.
+
+## 2026-12-10 (30) 제출 본체 마무리: 번역 방지, README 첫 화면, PDF 숫자 계산 스크립트(브랜치 `fix/final-review`)
+
+번호: (25)~(29)는 브랜치 `feature/live-monitoring`(실시간 앱)에만 있다. 이 기록은 main(`0db0ae3`)에서 만든 `fix/final-review`에 쓴다.
+
+시작 전:
+- `feature/live-monitoring`의 `git status` 깨끗함. `main` = `origin/main` = `0db0ae3`(fetch 후 확인).
+- main에서 `fix/final-review`를 만든 뒤: `pytest -q` 439 passed in 85.62s, `run_eval.py --check` "동결 해시 일치: 10개 파일".
+
+바꾸지 않은 것: 동결 파일 10개, pvd_core.py, outputs/criteria.json, samples/, runs/, data/, 기존 tests/, requirements.txt. 테스트는 추가하지 않았다. README에 실시간 앱은 적지 않았다. claude 실행, main 병합, push는 하지 않았다.
+
+### 1. app.py: 브라우저 자동 번역 방지
+- 파일 맨 끝(화면을 다 그린 뒤)에 `st.html(<script>, unsafe_allow_javascript=True)`를 두고 `except TypeError: pass`로 감쌌다.
+- 스크립트는 `<html>`에 lang="ko", translate="no", class "notranslate"를 넣는다. `window.parent`가 자기 자신이 아니고 접근할 수 있으면 부모 문서의 `<html>`에도 넣고, 막히면 try/catch로 넘어간다.
+- 다른 화면과 문구는 그대로다.
+- 확인: AppTest로 app.py를 띄우면 오류가 없고, 맨 마지막 요소가 html(`unsafe_allow_javascript` 참, 본문에 notranslate)이다. 따로 실행해 본 것이고 테스트 파일은 추가하지 않았다.
+
+### 2. README.md
+- 맨 위에 지시받은 제목, 소개 두 줄, 데모 주소, 화면 3개 표, 가상 샘플·실데이터 문장을 지시문 그대로 넣었다.
+- 원래 제목 '# PVD 균일도 판정 기준 확정'은 '## 판정 기준 확정(실데이터)'로 낮췄다. 나머지 설명은 그대로다.
+- 실행 순서 절의 민감도 분석 항목 뒤에 `scripts/pdf_check_numbers.py` 설명 한 줄을 넣었다.
+
+### 3. 새 파일 `scripts/pdf_check_numbers.py`
+- data/와 criteria.json은 읽기만 한다.
+- 다음이 criteria.json과 다르면 멈추고 파일을 쓰지 않는다: md5, 학습/평가 구간 크기, 실데이터 판정 건수, 일반 3σ 경보 수(41), 사람 검토 수(33).
+- 구현 확인: 다시 판정 함수가 '한 점 이탈' 규칙과 관계없는 지표 판정(hold_measurement가 아닌 것)을 모두 그대로 재현하는지 본다. 다르면 멈춘다.
+- 결과는 `outputs/pdf_check_numbers.json`, `.md`에 저장한다. PDF 값은 코드에 넣지 않았다.
+- 계산 정의:
+  - a: 지표 B와 hold_band로만 다시 판정한다(결측 규칙은 그대로). 웨이퍼 판정은 두 지표 중 심각도가 높은 쪽이다.
+  - b: 우리 규칙 = `needs_human_review`, 일반 3σ = `alert_comparison` method_A와 같은 정의, 규격 Bad = `quality_overall`이 Bad. 참고로 두께·면저항 라벨 중 하나라도 Bad인 장수도 적었다.
+  - c: 파일의 모든 행(scaling_check와 같은 범위)에서 17점 비율을 한데 모아 표준편차(ddof=1) ÷ |평균|을 구한다.
+  - d: 장비별 장수, equipment_5·6·10의 장수와 그중 학습 구간 장수.
+
+실행 출력(`python -X utf8 scripts/pdf_check_numbers.py`, 종료 코드 0):
+```
+재현 확인: {'wafer_decision_counts': {'anomaly': 0, 'hold_borderline': 2, 'hold_measurement': 31, 'hold_missing': 0, 'normal': 5175}, 'sigma_alarm_count': 41, 'review_count': 33, 'passed': True}
+a. hold_measurement 31장, 한 점 이탈 규칙 없이: {'anomaly': 0, 'hold_borderline': 0, 'hold_measurement': 0, 'hold_missing': 0, 'normal': 31}
+b. 학습 구간 3645장: 우리 규칙만 25(Bad 24, 두께·면저항 Bad 24), 둘 다 3(Bad 1, 두께·면저항 Bad 1), 일반 3σ만 32(Bad 8, 두께·면저항 Bad 4), 둘 다 아님 3585(Bad 248, 두께·면저항 Bad 26)
+b. 평가 구간 1563장: 우리 규칙만 3(Bad 2, 두께·면저항 Bad 2), 둘 다 2(Bad 0, 두께·면저항 Bad 0), 일반 3σ만 4(Bad 1, 두께·면저항 Bad 1), 둘 다 아님 1554(Bad 51, 두께·면저항 Bad 9)
+b. 전체(학습+평가) 5208장: 우리 규칙만 28(Bad 26, 두께·면저항 Bad 26), 둘 다 5(Bad 1, 두께·면저항 Bad 1), 일반 3σ만 36(Bad 9, 두께·면저항 Bad 5), 둘 다 아님 5139(Bad 299, 두께·면저항 Bad 35)
+c. 상대 표준편차(17점 전체) 0.003075 = 0.3075%, 위치별 최소 0.002413 최대 0.003931
+d. 장비별 {'equipment_1': 1, 'equipment_3': 3, 'equipment_5': 7, 'equipment_6': 6, 'equipment_8': 2, 'equipment_10': 8, 'equipment_12': 1, 'equipment_14': 1, 'equipment_15': 1, 'equipment_16': 1}; ['equipment_5', 'equipment_6', 'equipment_10'] 21장, 학습 구간 20장 {'equipment_5': {'n': 7, 'train': 7}, 'equipment_6': {'n': 6, 'train': 6}, 'equipment_10': {'n': 8, 'train': 7}}
+```
+
+PDF 값과의 대조(모두 일치):
+- a. PDF "31장 모두 정상" ↔ 계산 normal 31: 일치.
+- b. PDF 평가 구간 "우리만 3장(Bad 2), 3σ만 4장(Bad 1), 둘 다 2장(Bad 0)" ↔ 계산 3(Bad 2), 4(Bad 1), 2(Bad 0): 일치. 규격 Bad를 quality_overall로 세든 두께·면저항 라벨로 세든 평가 구간 값은 같다.
+- c. PDF "약 0.3%" ↔ 계산 0.3075%: 일치(반올림).
+- d. PDF "5·6·10번 장비 21장, 그중 학습 구간 20장" ↔ 계산 21장, 학습 20장(equipment_10의 1장이 평가 구간): 일치.
+- criteria.json과의 교차 확인: 전체 '둘 다' 5장 = alert_comparison의 일반 3σ 41장 중 우리 규칙 검토 대상(hold_measurement 3 + hold_borderline 2). '우리 규칙만' 28 = 33 − 5, '일반 3σ만' 36 = 41 − 5.
+
+결과:
+- `python -X utf8 -m pytest -q -p no:cacheprovider`: 439 passed in 56.99s.
+- `python -X utf8 run_eval.py --check`: "동결 해시 일치: 10개 파일".
+
+확인하지 않은 것:
+- 배포 앱(Streamlit Cloud)에서 번역 방지 스크립트가 실제로 동작하는지, 부모 문서에 접근할 수 있는지. 배포 서버의 Streamlit 버전(requirements.txt에 버전 고정 없음).
+- 브라우저 화면(AppTest는 JavaScript를 실행하지 않음).

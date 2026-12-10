@@ -1,0 +1,587 @@
+{
+  "note": "보고용 계산. 채택한 기준(outputs/criteria.json)과 판정 규칙은 바꾸지 않는다.",
+  "created_at": "2026-12-10T18:53:57+09:00",
+  "criteria_rule_fingerprint": "5367eb1e5370",
+  "scope": "학습+평가 구간 5208장 (runstart 시간순 앞 70%, 학습 3645 / 평가 1563)",
+  "reproduction_check": {
+    "wafer_decision_counts": {
+      "anomaly": 0,
+      "hold_borderline": 2,
+      "hold_measurement": 31,
+      "hold_missing": 0,
+      "normal": 5175
+    },
+    "sigma_alarm_count": 41,
+    "review_count": 33,
+    "passed": true
+  },
+  "a_hold_measurement_without_outlier_rule": {
+    "rule_removed": "judge_metric 두 번째 규칙: 최대 |z| ≥ 4 이고 그 점을 뺀 B < hold_band.lower → hold_measurement",
+    "rejudge": "지표 B 와 hold_band 로만 다시 판정(B > upper: anomaly, lower ≤ B ≤ upper: hold_borderline, B < lower: normal, 결측 3점 이상 hold_missing 은 그대로). 웨이퍼 = 두 지표 중 심각도 높은 쪽",
+    "n": 31,
+    "counts": {
+      "anomaly": 0,
+      "hold_borderline": 0,
+      "hold_measurement": 0,
+      "hold_missing": 0,
+      "normal": 31
+    },
+    "wafers": [
+      {
+        "wafer_id": "V625043614",
+        "equipment": "equipment_8",
+        "window": "train",
+        "original": {
+          "thickness": "hold_measurement",
+          "resistance": "normal"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V625393713",
+        "equipment": "equipment_3",
+        "window": "train",
+        "original": {
+          "thickness": "hold_measurement",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V625759719",
+        "equipment": "equipment_3",
+        "window": "train",
+        "original": {
+          "thickness": "hold_measurement",
+          "resistance": "normal"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636334513",
+        "equipment": "equipment_8",
+        "window": "train",
+        "original": {
+          "thickness": "hold_measurement",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636378723",
+        "equipment": "equipment_3",
+        "window": "train",
+        "original": {
+          "thickness": "hold_measurement",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02ETT01",
+        "equipment": "equipment_6",
+        "window": "train",
+        "original": {
+          "thickness": "hold_measurement",
+          "resistance": "normal"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02ETT02",
+        "equipment": "equipment_10",
+        "window": "train",
+        "original": {
+          "thickness": "hold_measurement",
+          "resistance": "normal"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02ETT15",
+        "equipment": "equipment_5",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636030913",
+        "equipment": "equipment_6",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636419101",
+        "equipment": "equipment_10",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636419102",
+        "equipment": "equipment_5",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636385509",
+        "equipment": "equipment_6",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V625107918",
+        "equipment": "equipment_10",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V625046411",
+        "equipment": "equipment_5",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636338023",
+        "equipment": "equipment_6",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636187302",
+        "equipment": "equipment_10",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V636166803",
+        "equipment": "equipment_5",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02FW801",
+        "equipment": "equipment_6",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02FW802",
+        "equipment": "equipment_10",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02G0G09",
+        "equipment": "equipment_10",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V625343413",
+        "equipment": "equipment_5",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02GHT07",
+        "equipment": "equipment_10",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02GHT08",
+        "equipment": "equipment_5",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02GUR17",
+        "equipment": "equipment_16",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02GWW12",
+        "equipment": "equipment_5",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6F02J2U19",
+        "equipment": "equipment_6",
+        "window": "train",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6G022UK04",
+        "equipment": "equipment_1",
+        "window": "test",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6G01XL921",
+        "equipment": "equipment_14",
+        "window": "test",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6G01YN905",
+        "equipment": "equipment_15",
+        "window": "test",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6H20A6W04",
+        "equipment": "equipment_10",
+        "window": "test",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      },
+      {
+        "wafer_id": "V6G024G720",
+        "equipment": "equipment_12",
+        "window": "test",
+        "original": {
+          "thickness": "normal",
+          "resistance": "hold_measurement"
+        },
+        "without_rule": {
+          "thickness": "normal",
+          "resistance": "normal"
+        },
+        "without_rule_wafer": "normal"
+      }
+    ]
+  },
+  "b_crosstab": {
+    "definition": {
+      "ours": "needs_human_review(웨이퍼 판정)",
+      "sigma": "일반 3σ: 두께·면저항 각각 학습 구간 지표 B의 평균 + 3×표준편차(ddof=1)를 한계로, 둘 중 하나라도 한계를 넘으면(>) 경보. 대상은 전체 구간(학습+평가) 웨이퍼",
+      "bad_overall": "quality_overall 라벨 Bad(참고용, 규격 이탈 기준)",
+      "bad_thickness_or_resistance": "quality_thickness 나 quality_resistance 가 Bad"
+    },
+    "train": {
+      "n": 3645,
+      "ours_only": {
+        "n": 25,
+        "bad_overall": 24,
+        "bad_thickness_or_resistance": 24
+      },
+      "both": {
+        "n": 3,
+        "bad_overall": 1,
+        "bad_thickness_or_resistance": 1
+      },
+      "sigma_only": {
+        "n": 32,
+        "bad_overall": 8,
+        "bad_thickness_or_resistance": 4
+      },
+      "neither": {
+        "n": 3585,
+        "bad_overall": 248,
+        "bad_thickness_or_resistance": 26
+      }
+    },
+    "test": {
+      "n": 1563,
+      "ours_only": {
+        "n": 3,
+        "bad_overall": 2,
+        "bad_thickness_or_resistance": 2
+      },
+      "both": {
+        "n": 2,
+        "bad_overall": 0,
+        "bad_thickness_or_resistance": 0
+      },
+      "sigma_only": {
+        "n": 4,
+        "bad_overall": 1,
+        "bad_thickness_or_resistance": 1
+      },
+      "neither": {
+        "n": 1554,
+        "bad_overall": 51,
+        "bad_thickness_or_resistance": 9
+      }
+    },
+    "all": {
+      "n": 5208,
+      "ours_only": {
+        "n": 28,
+        "bad_overall": 26,
+        "bad_thickness_or_resistance": 26
+      },
+      "both": {
+        "n": 5,
+        "bad_overall": 1,
+        "bad_thickness_or_resistance": 1
+      },
+      "sigma_only": {
+        "n": 36,
+        "bad_overall": 9,
+        "bad_thickness_or_resistance": 5
+      },
+      "neither": {
+        "n": 5139,
+        "bad_overall": 299,
+        "bad_thickness_or_resistance": 35
+      }
+    }
+  },
+  "c_resistivity_ratio": {
+    "n_values": 88536,
+    "n_rows": 5208,
+    "rel_std_all_points": 0.003075044060740029,
+    "rel_std_by_position_max": 0.0039313626402542046,
+    "rel_std_by_position_min": 0.0024125043603592
+  },
+  "d_hold_measurement_equipment": {
+    "by_equipment": {
+      "equipment_1": 1,
+      "equipment_3": 3,
+      "equipment_5": 7,
+      "equipment_6": 6,
+      "equipment_8": 2,
+      "equipment_10": 8,
+      "equipment_12": 1,
+      "equipment_14": 1,
+      "equipment_15": 1,
+      "equipment_16": 1
+    },
+    "total": 31,
+    "focus_equipment": [
+      "equipment_5",
+      "equipment_6",
+      "equipment_10"
+    ],
+    "focus_n": 21,
+    "focus_train_n": 20,
+    "focus_by_equipment": {
+      "equipment_5": {
+        "n": 7,
+        "train": 7
+      },
+      "equipment_6": {
+        "n": 6,
+        "train": 6
+      },
+      "equipment_10": {
+        "n": 8,
+        "train": 7
+      }
+    }
+  },
+  "source": "데이터 출처: Mević, Laber & Krivić (2025), https://doi.org/10.3233/FAIA251482 ; Zenodo DOI 10.5281/zenodo.23442538 (CC BY 4.0)"
+}

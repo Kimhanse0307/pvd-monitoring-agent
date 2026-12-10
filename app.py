@@ -603,3 +603,25 @@ elif page == PAGE_DETAIL:
     page_detail(wafers, crit, results, check, truth)
 else:
     page_agent()
+
+# 브라우저 자동 번역 방지: 화면을 다 그린 뒤 <html>에 lang="ko", translate="no", class "notranslate"를 넣는다.
+# 배포 앱은 iframe 안에서 돌므로 접근할 수 있으면 부모 문서(window.parent.document)에도 넣는다(막히면 넘어감).
+# 배포 서버의 Streamlit이 unsafe_allow_javascript 인자를 지원하지 않으면 TypeError 라 넘어간다.
+NO_TRANSLATE_HTML = """<script>
+(function () {
+  function mark(d) {
+    var h = d.documentElement;
+    h.setAttribute("lang", "ko");
+    h.setAttribute("translate", "no");
+    h.classList.add("notranslate");
+  }
+  mark(document);
+  try {
+    if (window.parent && window.parent !== window && window.parent.document) { mark(window.parent.document); }
+  } catch (e) {}
+})();
+</script>"""
+try:
+    st.html(NO_TRANSLATE_HTML, unsafe_allow_javascript=True)
+except TypeError:
+    pass

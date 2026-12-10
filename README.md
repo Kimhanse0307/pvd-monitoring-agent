@@ -1,4 +1,19 @@
-# PVD 균일도 판정 기준 확정
+# 공간 균일도 이탈을 사람 검토로 넘기는 PVD 보조 모니터링 에이전트
+
+반도체 웨이퍼 한 장을 17곳에서 잰 값이 고르지 않으면 담당자의 검토로 넘깁니다.
+**판정은 코드가, 조사는 에이전트가, 결정은 사람이** 합니다.
+
+- 데모: https://pvd-monitoring-agent-gwgd8tvsauqvms4mdhgqi7.streamlit.app
+
+| 화면 | 볼 수 있는 것 | 실행 방식 |
+|---|---|---|
+| 화면 1 판정 요약 | 실데이터 집계, 가상 샘플 판정, 에이전트 평가 건수 | 판정은 지금 실행 |
+| 화면 2 웨이퍼 상세 | 17점 그래프와 판정 사유 | 지금 실행 |
+| 화면 3 에이전트 조사 기록 | 도구를 고른 이유와 보고서, 검증기 직접 해 보기 | 조사는 기록 재생, 검증기는 지금 실행 |
+
+3번 화면의 데이터와 시연 입력은 가상 샘플이고, 실데이터(5,208장)는 판정 기준 설계와 검토 부담 확인에만 썼습니다.
+
+## 판정 기준 확정(실데이터)
 
 실데이터로 균일도 지표와 3σ 기준 유지 여부를 정하고, 근거와 함께 `outputs/criteria.json`에 저장한다.
 실데이터는 판정 기준 설계와 근거 검증에만 쓴다. 해커톤 데모 입력은 가상 샘플 데이터다.
@@ -20,6 +35,7 @@ pytest -q
 - `python scripts/sensitivity_training_outliers.py`: 보고용 민감도 분석이다. 학습 구간에서 원래 기준으로 hold_measurement인 웨이퍼를 빼고 같은 절차로 기준을 다시 만든 뒤 평가 구간 판정을 비교해 `outputs/sensitivity_training_outliers.md`·`.json`에 저장한다.
   - `data/`와 `criteria.json`은 읽기만 하며, 채택 기준은 바꾸지 않는다.
   - 먼저 원래 학습 구간으로 `criteria.json` 값이 재현되는지 확인하고, 재현되지 않으면 멈춘다.
+- `python scripts/pdf_check_numbers.py`: 제출 문서에 적은 실데이터 숫자(한 점 이탈 규칙이 없을 때의 hold_measurement 판정, 학습·평가·전체 구간의 우리 규칙과 일반 3σ 교차와 규격 Bad 장수, 비저항 ÷ (두께 × 면저항)의 상대 표준편차, hold_measurement 장비별 장수)를 다시 계산해 `outputs/pdf_check_numbers.md`·`.json`에 저장한다. `data/`와 `criteria.json`은 읽기만 하고, md5나 실데이터 판정 건수가 `criteria.json`과 다르면 멈춘다.
 - Windows 콘솔에서 한글이 깨지면 `set PYTHONIOENCODING=utf-8`을 설정한다.
 
 ## 데모 앱 (앱은 LLM을 직접 부르지 않음, 화면 3은 로컬 실행 기록 재생)
