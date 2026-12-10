@@ -100,6 +100,8 @@ def pass_badge(passed: bool, prefix: str = ""):
 # 화면 1
 # ---------------------------------------------------------------------------
 def page_summary(wafers, crit, results, check, truth):
+    st.title(al.APP_TITLE)
+    st.write(al.APP_DESCRIPTION)
     st.header("판정 요약")
     table = al.summary_table(wafers, results)
 
@@ -127,7 +129,7 @@ def page_summary(wafers, crit, results, check, truth):
                                 "사람 검토 대상": st.column_config.CheckboxColumn("사람 검토 대상")})
 
     st.divider()
-    st.header("성적표")
+    st.header("결과 요약")
     st.html(KEY_NUMBER_STYLE)
     scorecard_real(crit)
     st.divider()
@@ -215,6 +217,7 @@ def scorecard_eval():
         st.dataframe(ev["items"], hide_index=True, width="stretch", key="eval_items")
     with right:
         st.markdown("**검증기 결과(건수)**")
+        st.caption(al.EVAL_VALIDATOR_NOTE)
         with st.container(horizontal=True, wrap=True, key="eval_outcome_metrics"):   # 좁으면 다음 줄로
             for name in al.EVAL_OUTCOME_COLUMNS:
                 st.metric(name, f"{ev['outcome_totals'][name]}건", width="content")
@@ -387,7 +390,7 @@ def page_agent():
 
 
 def summary_cards(h, v, n_tools):
-    """화면 3 맨 위 요약 카드 4개: 판정 유지, 검증 결과, 검토 우선순위, 도구 호출 수.
+    """화면 3 맨 위 요약 카드 4개: 판정 유지, 검증기 결과, 검토 우선순위, 도구 호출 수.
     판정 유지의 근거(긴 코드명)는 좁은 카드 안에서 단어 중간이 끊기지 않게 카드 줄 아래 한 줄로 둔다."""
     c1, c2, c3, c4 = st.columns(4)
     j = v["judgement"]
@@ -395,11 +398,11 @@ def summary_cards(h, v, n_tools):
         if v["report"] is None:
             card("판정 유지", al.NONE_TEXT, "card_judgement", note="해석된 REPORT_JSON 없음")
         else:
-            card("판정 유지", colored("같음" if j["same"] else "다름", COLOR_PASS if j["same"] else COLOR_BLOCK),
+            card("판정 유지", colored("유지됨" if j["same"] else "바뀜", COLOR_PASS if j["same"] else COLOR_BLOCK),
                  "card_judgement")
     with c2:
         outcome = v["validation_outcome"] or al.OUTCOME_LEGACY
-        card("검증 결과", colored(outcome, al.outcome_color(v["validation_outcome"])), "card_outcome",
+        card("검증기 결과", colored(outcome, al.outcome_color(v["validation_outcome"])), "card_outcome",
              note=f"시도 {h['attempt_count']}회")
     with c3:
         card("검토 우선순위", al.md_escape(v["review_priority"]), "card_priority")

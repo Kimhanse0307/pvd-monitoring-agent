@@ -92,7 +92,7 @@ CSV 1행은 파일명만 적힌 제목 줄이다. 실제 헤더는 2행에 있�
 
 ## 데이터 출처 (CC BY 4.0)
 
-- Mević, Laber & Krivić (2025). APC and SPC Data for Thickness Prediction of AlCu and WTi Metal Layer. https://doi.org/10.3233/FAIA251482
+- Mević, Laber & Krivić (2025). Application of Multi-Output Regression and Feature Selection Methods in Semiconductor Manufacturing. ECAI 2025. https://doi.org/10.3233/FAIA251482
 - Zenodo DOI: [10.5281/zenodo.23442538](https://doi.org/10.5281/zenodo.23442538), 파일 `apc_spc_AlCu_inputs_outputs.csv`, md5 `e62fe8e15a1fa330588ef1b30765c5fa`
 
 공정 입력 변수(APC)는 변수별 무작위 배율로 스케일되어 있다. 따라서 절대값, 단위, 물리적 크기는 해석하지 않는다.

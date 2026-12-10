@@ -96,7 +96,12 @@ def test_eval_scorecard_shows_changed_frozen_files():
 # ---------------------------------------------------------------------------
 def test_area_texts():
     assert al.EVAL_LABEL == "에이전트 9회 채점(건수)"
-    assert al.EVAL_TEXT == "가상 샘플 설계 시나리오 9회, 실행 전 고정한 채점표, 건수로 공개"
+    assert al.EVAL_TEXT == ("가상 샘플로 설계한 시나리오 3가지를 3회씩 실행했습니다. 채점표는 실행 전에 고정했고, "
+                            "결과는 건수로만 공개합니다.")
+    assert al.EVAL_VALIDATOR_NOTE == "검증기는 보고서의 숫자와 판정만 대조하며, 인용이 적절한지는 보지 않습니다."
+    assert al.APP_TITLE == "공간 균일도 이탈을 사람 검토로 넘기는 PVD 보조 모니터링 에이전트"
+    assert al.APP_DESCRIPTION == ("웨이퍼 한 장 안 17점의 균일도를 코드가 판정하고, 검토가 필요한 웨이퍼는 에이전트가 근거를 "
+                                  "조사해 보고서 초안을 씁니다. 마지막 판단은 사람이 합니다.")
     assert al.EVAL_MISSING == "평가 기록 없음"
     assert "검토 대상 구성의 변화를 보여 줍니다" in al.REAL_TEXT and "아니라" not in al.REAL_TEXT
     assert not hasattr(al, "PENDING_TEXT")
@@ -160,6 +165,11 @@ def test_area_c_on_page_1(monkeypatch, runs_dir):
     assert {m.label: m.value for m in at.metric if m.label in al.EVAL_OUTCOME_COLUMNS} == {
         "1차 통과": "1건", "재작성 후 통과": "1건", "최종 차단": "0건"}
     assert {m.label: m.value for m in at.metric}["실행"] == "4회"          # 영역 C 핵심 숫자(manifest 4회)
+    (col,) = [c for c in at.columns if "**검증기 결과(건수)**" in [m.value for m in c.markdown]]
+    assert [m.value for m in col.markdown][0] == "**검증기 결과(건수)**"
+    assert col.caption[0].value == al.EVAL_VALIDATOR_NOTE                # '검증기 결과(건수)' 바로 아래 안내
+    assert [t.value for t in at.title] == [al.APP_TITLE]                  # 화면 1 맨 위 제목('판정 요약' 앞)
+    assert [h.value for h in at.header][:2] == ["판정 요약", "결과 요약"]
 
 
 def test_area_c_without_scores_file(monkeypatch, tmp_path):

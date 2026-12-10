@@ -60,6 +60,10 @@ HOLD_TARGET_CASES = ("borderline", "missing_fail", "measurement_suspect", "repea
 EQUIP_WARN_P = f"P{round(pc.EQF_WARN_QUANTILE * 100, 6):g}"   # 장비 점검 주의 기준 분위수 표기(P95), 상수에서 읽음
 WAFER_RUNS_NOTE = "이 웨이퍼의 에이전트 조사 기록이 있습니다({n}건). 화면 3에서 볼 수 있습니다."
 WAFER_RUNS_BUTTON = "화면 3에서 이 웨이퍼 기록 보기"
+# 화면 1 맨 위('판정 요약' 앞) 제목과 설명 한 줄. 측정점 수는 pvd_core 상수에서 읽는다.
+APP_TITLE = "공간 균일도 이탈을 사람 검토로 넘기는 PVD 보조 모니터링 에이전트"
+APP_DESCRIPTION = (f"웨이퍼 한 장 안 {pc.N_POINTS}점의 균일도를 코드가 판정하고, 검토가 필요한 웨이퍼는 에이전트가 근거를 "
+                   "조사해 보고서 초안을 씁니다. 마지막 판단은 사람이 합니다.")
 SIDEBAR_NOTE = ("판정: pvd_core.judge_wafer (통계 기준). 배포 앱은 LLM을 직접 부르지 않습니다. "
                 "에이전트 조사는 로컬 실행 기록을 재생합니다(화면 3).")
 DEMO_BUTTONS = (("기준 초과", "anomaly_edge"), ("경계", "borderline"),
@@ -74,8 +78,8 @@ RULE_DEMO_HELP = ("기준 파일을 메모리에 복사한 사본에서 규칙 �
                   "파일에는 아무것도 쓰지 않습니다.")
 
 REAL_LABEL = "실데이터 기준(Zenodo PVD AlCu, 5,208장)"
-REAL_TEXT = ("실데이터에서는 자동 이상 판정이 0장이었고, 사람에게 넘긴 건은 경계 보류와 측정 오류 의심이 중심이었습니다. "
-             "이 영역은 실데이터로 경보 수와 사람 검토 부담, 검토 대상 구성의 변화를 보여 줍니다.")
+REAL_TEXT = ("실데이터에서 자동 이상 판정은 0장이었고, 사람에게 넘긴 웨이퍼는 모두 측정 오류 의심이나 경계로 보류된 것입니다. "
+             "이 영역은 사람 검토 부담과 검토 대상 구성의 변화를 보여 줍니다.")
 REAL_FOOTNOTE = "정답 라벨이 없는 실데이터에서의 비교입니다."
 REVIEW_RATIO_SCOPE = "모든 웨이퍼를 사람이 확인할 때와 비교한 검토 대상 비율이며, 실제 업무 시간을 잰 값은 아닙니다."
 
@@ -96,12 +100,14 @@ WHY_TEXT = {
     "b_only": "웨이퍼 전체 편차는 평범하지만 한 점만 크게 튐(일반 3σ로는 안 보임)",
 }
 SAMPLE_LABEL = "규칙 로직 단위 테스트(가상 샘플 200장, 실데이터 분포 반영)"
-SAMPLE_TEXT = ("이상(anomaly) 케이스는 시연을 위해 만든 합성 케이스입니다. 이 영역의 수치는 판정 규칙이 설계대로 "
-               "작동하는지 확인한 건수이며, 실제 공정에서 이상을 얼마나 잘 찾는지를 뜻하지 않습니다.")
+SAMPLE_TEXT = ("200장은 모두 가상으로 만든 웨이퍼이며, 이상 사례도 시연을 위해 설계한 것입니다. 이 영역의 수치는 "
+               "판정 규칙이 설계대로 작동하는지 확인한 건수이며, 실제 공정에서 이상을 얼마나 잘 찾는지를 뜻하지 않습니다.")
 SCORING_STOPPED = "규칙 불일치로 채점 중단"
 EVAL_SCORES_NAME = "eval_scores.json"     # runs/ 아래. score_eval.py 가 만든다
 EVAL_LABEL = "에이전트 9회 채점(건수)"
-EVAL_TEXT = "가상 샘플 설계 시나리오 9회, 실행 전 고정한 채점표, 건수로 공개"
+EVAL_TEXT = ("가상 샘플로 설계한 시나리오 3가지를 3회씩 실행했습니다. 채점표는 실행 전에 고정했고, "
+             "결과는 건수로만 공개합니다.")
+EVAL_VALIDATOR_NOTE = "검증기는 보고서의 숫자와 판정만 대조하며, 인용이 적절한지는 보지 않습니다."   # '검증기 결과(건수)' 바로 아래
 EVAL_MISSING = "평가 기록 없음"
 EVAL_OUTCOME_COLUMNS = (ra.OUTCOME_FIRST, "재작성 후 통과", ra.OUTCOME_BLOCKED)   # score_eval.outcome_group 의 묶음
 

@@ -437,9 +437,9 @@ def test_agent_page_replays_default_run(monkeypatch, fixed_runs):
         assert needle in joined, needle
     assert not [t for t in texts for w in BANNED if w in t]
     # 맨 위 요약 카드 4개
-    assert _card(at, "card_judgement") == ("판정 유지", "#### :green-background[같음]", [])
+    assert _card(at, "card_judgement") == ("판정 유지", "#### :green-background[유지됨]", [])
     assert "판정 유지: get_judgement 판정(호출 1) hold_measurement · 보고서 판정 hold_measurement" in texts
-    assert _card(at, "card_outcome") == ("검증 결과", "#### :green-background[1차 통과]", ["시도 1회"])
+    assert _card(at, "card_outcome") == ("검증기 결과", "#### :green-background[1차 통과]", ["시도 1회"])
     assert _card(at, "card_priority")[:2] == ("검토 우선순위", "#### " + al.PRIORITY_KO["high"])
     assert _card(at, "card_tools")[:2] == ("도구 호출 수", "#### 6회")
     # 도구 호출: 번호 단계마다 도구 이름, 고른 이유 전체 문장, 결과 요약 한 줄, 원본 JSON 펼침
