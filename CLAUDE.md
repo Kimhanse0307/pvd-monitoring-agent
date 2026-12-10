@@ -149,7 +149,7 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - 화면 3 에이전트 조사 기록: `runs/`의 기록 14개(평가 실행 9, 개발 실행 4, 시연(주입) 1)를 다시 보여 준다. 기본 선택은 eval_A1이다.
   - 탭 '검증기 직접 해 보기', '차단 시연 사례'가 있다.
 - 자세한 배치는 README '데모 앱' 절에, 코드 쪽 설명은 위 '구조' 절의 앱 항목에 있다.
-- 배포 주소: 확인하지 않음. 저장소, WORKLOG, 커밋 메시지에 주소가 없다.
+- 배포 주소: https://pvd-monitoring-agent-gwgd8tvsauqvms4mdhgqi7.streamlit.app (2026-12-10 사용자가 알려 줌)
 - push한 뒤에는 Streamlit Cloud에서 앱을 Reboot해야 새 커밋이 반영된다.
 
 ### 지킬 규칙(인계 요약)
