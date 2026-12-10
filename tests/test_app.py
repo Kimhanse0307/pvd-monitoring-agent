@@ -255,7 +255,8 @@ def test_real_scorecard_crosstab_adds_up(inputs):
     assert ct.sum() == rs["n"]
     assert ct[0].sum() == rs["a_alarm"]
     assert ct[:, 0].sum() == rs["to_human"]
-    assert "정확도" not in al.REAL_TEXT + al.REAL_FOOTNOTE + "".join(al.WHY_TEXT.values())
+    real_texts = al.REAL_TEXT + al.REAL_FOOTNOTE + "".join(al.WHY_TEXT.values())
+    assert not [w for w in ("정확도", "성능", "정밀도") if w in real_texts]
 
 
 # ---------------------------------------------------------------------------
@@ -312,7 +313,7 @@ def test_app_inputs_are_samples_and_criteria_only():
 
 
 # ---------------------------------------------------------------------------
-# 영역 B 문구: '규칙 로직 단위 테스트', 비율 대신 건수, '정확도'·'성능' 없음
+# 영역 B 문구: '규칙 로직 단위 테스트', 비율 대신 건수, '정확도'·'성능'·'정밀도' 없음
 # ---------------------------------------------------------------------------
 def test_area_b_wording(inputs):
     wafers, crit, truth = inputs
@@ -324,7 +325,7 @@ def test_area_b_wording(inputs):
     texts = [al.SAMPLE_LABEL, al.SAMPLE_TEXT, al.SCORING_STOPPED, ss["held_text"],
              *map(str, ss["per_case"].columns), *ss["per_case"].astype(str).to_numpy().ravel()]
     for t in texts:
-        assert "정확도" not in t and "성능" not in t and "%" not in t, t
+        assert "정확도" not in t and "성능" not in t and "정밀도" not in t and "%" not in t, t
 
     at = _run_app()
     assert any("규칙 로직 단위 테스트" in h.value for h in at.subheader)

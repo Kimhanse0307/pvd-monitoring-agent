@@ -13,7 +13,7 @@ import run_eval as rev  # noqa: E402
 import score_eval as se  # noqa: E402
 
 DEV_RUN = ROOT / "runs" / "agent_A_20261209-121937_summary.json"
-WORDS_NOT_USED = ("정확도", "성능", "비율", "%")
+WORDS_NOT_USED = ("정확도", "성능", "정밀도", "비율", "%")
 
 
 # --- 채점 ------------------------------------------------------------------

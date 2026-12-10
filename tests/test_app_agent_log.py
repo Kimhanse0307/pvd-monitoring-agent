@@ -33,7 +33,7 @@ FIXED_SUMMARIES = {r: RUNS / f"{r}_summary.json" for r in (RUN_121937, RUN_11335
 BLOCKED_CASE = RUNS / al.BLOCKED_CASE_NAME
 ARCHIVED_CASE = RUNS / "validator_blocked_case_A_dev113355.json"   # 113355 기반 예전 차단 사례(보관)
 OTHER_EVAL = "agent_eval_B9_20000101-000000"       # 목록에 기본 기록이 없을 때 확인용 이름
-BANNED = ("정확도", "성능")
+BANNED = ("정확도", "성능", "정밀도")
 # 기록 개수 확인용 이름(개발 4, 평가 9, 시연 1). 목록은 파일 이름만 보므로 eval_A1 말고는 빈 요약으로 만든다.
 COUNT_RUN_IDS = (
     "agent_A_20261209-112336", RUN_113355, "agent_A_20261209-114509", RUN_121937,

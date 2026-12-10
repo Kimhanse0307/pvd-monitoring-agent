@@ -1704,3 +1704,5 @@ app.py:
 - 규칙 지문 불일치 화면의 캡처 방법은 정하지 않았다. 앱은 criteria.json 경로가 고정이고, 이 화면은 테스트(`test_rule_mismatch_in_app`)에서 임시 사본으로만 만든다.
 
 바꾼 파일: CLAUDE.md, WORKLOG.md만. 코드·기록·동결 파일은 그대로다.
+
+배포 주소는 e8b737e에서 채움.
