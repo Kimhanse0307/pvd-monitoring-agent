@@ -6,6 +6,9 @@
 - 정답 파일은 데모 선택 버튼, 성적표 영역 B 채점, 화면 2의 '채점용 정답' 펼침에서만 읽는다.
 - 화면 3은 runs/ 의 에이전트 실행 기록을 다시 보여 줄 뿐 에이전트를 실행하지 않는다.
   '검증기 직접 해 보기'만 기록의 도구 결과로 validate_report 를 지금 실행한다.
+- 사이드바 맨 아래 '규칙 지문 불일치 시연' 버튼: 켜면 criteria 메모리 사본(al.rule_demo_criteria)의 지문만 바꿔
+  al.judge_all 로 다시 판정하고, 기존 판정 중단 화면을 그대로 보인다. '원래대로'로 끈다. 세션 상태라 기본은
+  꺼짐이고 새로고침하면 꺼진다. 파일에는 쓰지 않는다.
 - 배치: 각 화면 맨 위에 결론(카드·큰 숫자), 세부는 아래나 펼쳐 보기 안. 카드는 st.columns 라 좁은 화면에서는
   세로로 쌓인다. 화면 2·3 카드 값은 metric 대신 줄바꿈되는 글로 써서 잘리지 않게 했다. 화면 1 핵심 숫자는
   metric(한 줄)이라 반반 칸에 두고, 버튼·체크박스·작은 metric 줄은 가로 컨테이너(넘치면 다음 줄)에 둔다.
@@ -56,6 +59,13 @@ def go_agent(run_id):
     """화면 2 → 화면 3. go_detail 과 같은 방식(버튼 on_click 에서 화면과 선택 값을 세션 상태에 넣음)."""
     st.session_state["page"] = PAGE_AGENT
     st.session_state["agent_run"] = run_id
+
+
+RULE_DEMO_KEY = "rule_demo"     # 규칙 지문 불일치 시연 켜짐 여부(세션 상태. 새로고침하면 새 세션이라 꺼짐)
+
+
+def set_rule_demo(on: bool):
+    st.session_state[RULE_DEMO_KEY] = on
 
 
 # ---------------------------------------------------------------------------
@@ -555,6 +565,14 @@ def blocked_case():
 # ---------------------------------------------------------------------------
 st.set_page_config(page_title="PVD 균일도 모니터링", layout="wide")
 wafers, crit, results, check, truth = get_data()
+rule_demo = bool(st.session_state.get(RULE_DEMO_KEY, False))
+if rule_demo:
+    # 시연: 메모리 사본의 지문만 바꿔 다시 판정한다. 아래 판정 중단 화면은 기존 것을 그대로 쓴다. 파일에는 쓰지 않는다.
+    crit = al.rule_demo_criteria(crit)
+    results, check = al.judge_all(wafers, crit)
+    with st.container(key="rule_demo_banner"):
+        st.badge(al.RULE_DEMO_BADGE, icon=":material/science:", color=COLOR_DEMO)
+        st.warning(al.RULE_DEMO_NOTICE)
 
 st.info("가상 샘플 데이터(실데이터 분포 반영)로 시연합니다")
 if check["match"]:
@@ -569,6 +587,12 @@ page = st.sidebar.radio("화면", [PAGE_SUMMARY, PAGE_DETAIL, PAGE_AGENT], key="
 st.sidebar.caption(al.SIDEBAR_NOTE)
 st.sidebar.caption("실데이터 출처: Zenodo DOI 10.5281/zenodo.23442538, CC BY 4.0. "
                    "Mević, Laber & Krivić (2025), https://doi.org/10.3233/FAIA251482")
+st.sidebar.divider()                         # 사이드바 맨 아래: 규칙 지문 불일치 시연 켜기/끄기
+if rule_demo:
+    st.sidebar.button(al.RULE_DEMO_OFF_BUTTON, key="rule_demo_off", on_click=set_rule_demo, args=(False,))
+else:
+    st.sidebar.button(al.RULE_DEMO_BUTTON, key="rule_demo_on", on_click=set_rule_demo, args=(True,))
+st.sidebar.caption(al.RULE_DEMO_HELP)
 
 if page == PAGE_SUMMARY:
     page_summary(wafers, crit, results, check, truth)

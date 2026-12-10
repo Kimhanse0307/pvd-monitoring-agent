@@ -5,9 +5,12 @@
 - 정답 파일(samples/sample_truth_SYNTHETIC.csv)은 데모 선택(demo_targets)과 채점(sample_scorecard)에서만 쓴다.
 - 화면 3(에이전트 조사 기록)은 runs/ 의 실행 기록을 읽기만 한다. 에이전트를 실행하지 않는다.
   '검증기 직접 해 보기'만 기록의 도구 결과로 validate_report 를 지금 실행한다.
+- 사이드바 '규칙 지문 불일치 시연'은 criteria 의 메모리 사본(rule_demo_criteria)에서 지문 값만 바꿔 judge_all 로
+  판정한다. 파일에는 쓰지 않는다.
 """
 from __future__ import annotations
 
+import copy
 import html
 import json
 import re
@@ -61,6 +64,14 @@ SIDEBAR_NOTE = ("판정: pvd_core.judge_wafer (통계 기준). 배포 앱은 LLM
                 "에이전트 조사는 로컬 실행 기록을 재생합니다(화면 3).")
 DEMO_BUTTONS = (("기준 초과", "anomaly_edge"), ("경계", "borderline"),
                 ("결측", "missing_fail"), ("측정 오류 의심", "measurement_suspect"))
+# 사이드바 '규칙 지문 불일치 시연': 메모리 사본의 지문만 바꿔 기존 판정 중단 화면을 보인다(파일은 그대로)
+RULE_DEMO_FINGERPRINT = "000000000000"     # 사본에 넣는 지문 값(현재 코드 지문과 다르게 일부러 0으로)
+RULE_DEMO_BUTTON = "규칙 지문 불일치 시연"
+RULE_DEMO_OFF_BUTTON = "원래대로"
+RULE_DEMO_BADGE = "규칙 지문 불일치 시연"
+RULE_DEMO_NOTICE = "시연: 메모리 사본의 지문을 일부러 바꿨습니다. 실제 기준 파일은 그대로입니다"
+RULE_DEMO_HELP = ("기준 파일을 메모리에 복사한 사본에서 규칙 지문만 바꿔, 판정이 중단되는 화면을 보여 줍니다. "
+                  "파일에는 아무것도 쓰지 않습니다.")
 
 REAL_LABEL = "실데이터 기준(Zenodo PVD AlCu, 5,208장)"
 REAL_TEXT = ("실데이터에서는 자동 이상 판정이 0장이었고, 사람에게 넘긴 건은 경계 보류와 측정 오류 의심이 중심이었습니다. "
@@ -123,6 +134,14 @@ def judge_all(wafers: pd.DataFrame, crit: dict):
         v = wafer_values(row)
         results.append(pc.judge_with_rule_check(v["thickness"], v["resistance"], crit, row["equipment"], check=check))
     return results, check
+
+
+def rule_demo_criteria(crit: dict) -> dict:
+    """규칙 지문 불일치 시연용 criteria: copy.deepcopy 한 메모리 사본에서 rule_fingerprint 값만 바꾼다.
+    원본 dict 와 기준 파일은 바꾸지 않는다. 판정은 이 사본으로 judge_all 을 부르면 된다."""
+    demo = copy.deepcopy(crit)
+    demo.setdefault("rule_fingerprint", {})["value"] = RULE_DEMO_FINGERPRINT
+    return demo
 
 
 def summary_table(wafers: pd.DataFrame, results: list) -> pd.DataFrame:

@@ -1706,3 +1706,67 @@ app.py:
 바꾼 파일: CLAUDE.md, WORKLOG.md만. 코드·기록·동결 파일은 그대로다.
 
 배포 주소는 e8b737e에서 채움.
+
+## 2026-12-10 (24) 규칙 지문 불일치 시연(사이드바 버튼)
+
+시작 전 상태:
+- `git status`: "nothing to commit, working tree clean". 시작 커밋 `e8b737e`.
+- `run_eval.py --check`: "동결 해시 일치: 10개 파일".
+- `pytest -q`: 428 passed.
+
+작업 범위:
+- 처음 받은 지시에는 화면 요소 세 가지가 있었다(규칙 지문 불일치 시연, 분석 근거 화면, 화면 2의 실데이터 웨이퍼 보기). 사수 결정으로 앱에는 규칙 지문 불일치 시연만 넣는다.
+- 범위가 바뀐 시점에는 0단계(금지어 '정밀도', 위 (23)의 한 줄)만 커밋 전 상태로 해 둔 상태였다. 둘 다 새 범위에 있어 그대로 커밋했다(`c753b72`).
+- 분석 근거 화면과 실데이터 웨이퍼 보기는 시작하지 않았다. `scripts/make_app_view_data.py`, `outputs/app_evidence.json`, `outputs/app_real_wafers.csv`는 만들지 않았고, 되돌릴 커밋도 없다.
+
+바꾸지 않은 것: 동결 파일 10개, pvd_core.py, outputs/criteria.json, samples/, runs/, data/, 판정 규칙, 기존 화면의 숫자. claude 실행과 push는 하지 않았다.
+
+### 1. 0단계(`c753b72`)
+- 금지어 테스트에 '정밀도'를 더했다. 대상은 `tests/test_app.py`(영역 A·B 문구), `tests/test_app_area_c.py`·`tests/test_app_agent_log.py`(`BANNED`), `tests/test_eval.py`(`WORDS_NOT_USED`, 채점 출력)다.
+- 위 (23) 아래에 "배포 주소는 e8b737e에서 채움." 한 줄을 더했다.
+- 관련 테스트 파일 4개: 106 passed.
+
+### 2. 시연 기능
+- 사이드바 맨 아래(출처 문구 다음, 구분선 아래)에 버튼을 하나 둔다.
+  - 꺼져 있으면 '규칙 지문 불일치 시연', 켜져 있으면 '원래대로'가 보인다. 그 아래 안내 한 줄이 있다(`RULE_DEMO_HELP`).
+  - 켜짐 여부는 세션 상태 `rule_demo`다. 기본은 꺼짐이고, 새로고침하면 새 세션이라 꺼진다.
+  - 새 화면이나 메뉴는 없다. 화면 선택은 화면 1~3 그대로다.
+- 켜면 `app_logic.rule_demo_criteria`가 criteria를 `copy.deepcopy`한 메모리 사본에서 `rule_fingerprint.value`만 `000000000000`(`RULE_DEMO_FINGERPRINT`)으로 바꾼다. 그 사본으로 `al.judge_all`을 부른다.
+- 판정 중단 화면은 기존 것을 그대로 쓴다(새로 만들지 않음). 켜져 있는 동안 화면 맨 위 컨테이너 `rule_demo_banner`에 보라색 배지 "규칙 지문 불일치 시연"과 "시연: 메모리 사본의 지문을 일부러 바꿨습니다. 실제 기준 파일은 그대로입니다"가 보인다.
+- 기존 판정 중단 화면의 지문 안내는 그대로 두었다. 그래서 켠 뒤에는 "기준 파일 지문: 000000000000 / 현재 코드 지문: 5367eb1e5370"이 보인다. 앞의 값은 메모리 사본의 값이고, 파일의 지문은 그대로다.
+
+### 3. 12/11 사수 보고용 확인 1~4
+테스트는 `tests/test_app_rule_demo.py`(11개)에 남겼다. 아래 숫자는 AppTest로 앱을 켜기 전·켠 뒤·끈 뒤로 그린 출력에서 옮겼다(실제 runs/를 읽기만 함).
+
+1. sha256(동결 파일 10개 + outputs/criteria.json, 11개 파일)
+   - 켜기 전, 켠 직후, 끈 뒤 세 번 모두 같았다(`True`). 테스트에서는 켠 뒤 화면 2를 다녀온 다음에 잰다.
+   - FROZEN.json과 다른 파일은 켜기 전과 끈 뒤 모두 없었다(`[]`).
+   - criteria.json sha256: `7438570759882811ea11937d0d95739d49dec10c51ad9eed463b51551cbeb47c`.
+   - 테스트: `test_check1_hashes_unchanged_before_on_off` 통과.
+2. 켠 뒤
+   - 화면 1 표 200장. 웨이퍼 판정 `{'hold_rule_mismatch': 200}`, 두께 `{'hold_rule_mismatch': 200}`, 면저항 `{'hold_rule_mismatch': 200}`. normal·anomaly는 0장이다.
+   - 오류 표시: "판정 규칙과 기준 파일이 일치하지 않아 판정을 중단했습니다. …", "규칙 불일치로 채점 중단". 성공 표시(규칙 일치)는 없다. 영역 B 핵심 숫자('규칙 로직 단위 테스트')도 보이지 않는다.
+   - 화면 2: S0016, S0025, S0116, S0119에서 웨이퍼·두께·면저항이 모두 hold_rule_mismatch였고, 예외는 0이었다.
+   - 테스트: `test_check2_demo_on_stops_every_judgement` 통과. 데모 웨이퍼 4장과 S0001을 확인한다.
+3. 끈 뒤
+   - 화면 1 표 200장. 웨이퍼 판정 normal 174, anomaly 10, hold_measurement 7, hold_borderline 6, hold_missing 3. 켜기 전과 같다.
+   - 핵심 숫자도 켜기 전과 같다: 우리 규칙: 사람 검토 33장, 일반 3σ 경보 41장, 사람 검토 비율 0.63%, 규칙 로직 단위 테스트 200/200건 일치, 보류 대상 → 보류 판정 16/16건 일치, 보류 대상을 anomaly로 판정 0건, 실행 9회, 1차 통과 9건, 재작성 후 통과 0건, 최종 차단 0건.
+   - "규칙 일치(지문: 5367eb1e5370)"가 다시 보인다.
+   - 테스트: `test_check3_demo_off_restores_page1`·`_page2` 통과. 본문 숫자·글·표 전부를 켜기 전과 비교하고, 화면 2는 데모 웨이퍼 4장을 비교한다.
+4. 파일 쓰기 차단
+   - 장치(테스트 fixture `write_guard`): `open`·`io.open`의 쓰기 모드(w·a·x·+), `os.open`의 쓰기 플래그, `os.replace`·`rename`·`remove`·`unlink`·`mkdir`을 막고 시도를 기록한다. 막힌 시도는 PermissionError다.
+   - 장치 확인: 임시 폴더에 쓰기 두 번을 시도하면 두 번 모두 막히고 파일이 생기지 않는다. 읽기는 된다(`test_check4_write_guard_blocks_writes` 통과).
+   - 장치를 건 채로 시연을 켜고 화면 2·3·1을 다닌 뒤 끄면, 쓰기 시도가 0건이고 11개 파일의 sha256이 같다(`test_check4_demo_writes_no_file` 통과).
+   - 시연 경로에 쓰기를 일부러 넣으면(테스트 안에서만 `rule_demo_criteria`를 감쌈) 앱이 "시연 중 파일 쓰기 시도" 예외로 멈추고 파일이 생기지 않는다(`test_check4_guard_fails_demo_that_writes` 통과).
+
+그 밖의 새 테스트: 메모리 사본에서 지문 값만 바뀌고 원본 dict는 그대로인지, 문구, 버튼 켜기·끄기와 기본 꺼짐, 배지가 화면 맨 위 첫 요소인지.
+
+실패: 없음. 새 테스트 11개가 첫 실행에서 통과했다.
+
+### 4. 문서
+- README '데모 앱' 절에 시연 버튼 설명을 더하고, 파일 표에 `tests/test_app_rule_demo.py`를 넣었다. `test_app_area_c` 설명의 금지어에 '정밀도'를 더했다.
+- CLAUDE.md '구조' 절의 앱 항목에 시연 설명을 더했다. '현재 상태(인계)' 절에서는 커밋·push, 테스트 수, 앱, 금지어 테스트, 남은 일(불일치 화면 캡처 방법)을 고쳤다.
+
+`python -m pytest -q`: **439 passed** (428 + 11). `run_eval.py --check`: 동결 해시 일치(10개 파일).
+
+바꾼 파일: app.py, app_logic.py, tests/test_app_rule_demo.py(새 파일), README.md, CLAUDE.md, WORKLOG.md. 0단계 커밋에서는 tests 4개와 WORKLOG.md를 바꿨다.

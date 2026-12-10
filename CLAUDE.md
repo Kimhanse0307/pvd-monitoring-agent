@@ -50,6 +50,10 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - 앱은 `app.py`(화면)와 `app_logic.py`(표·성적표 구성, Streamlit 비의존)로 나뉜다. 판정은 `pvd_core.judge_with_rule_check`만 호출하고, '사람 검토 대상'은 `needs_human_review`로 정한다(`triage`, `alert_comparison`도 같은 함수). `criteria.json`의 `rule_fingerprint`는 `profile_data.py`가 기록한다. 화면 1 영역 C는 `runs/eval_scores.json`을 읽어 건수로만 보여 준다(다시 채점하지 않음, 없으면 '평가 기록 없음'). 앱 문구에 '정확도'·'성능'을 쓰지 않는다(테스트로 검사). 화면 3(에이전트 조사 기록)은 `runs/`의 기록을 읽기만 하고(기록 재생), '검증기 직접 해 보기'만 기록의 도구 결과로 `validate_report`를 지금 실행한다. 불일치 설명은 검증기 detail을 쓰지 않고 `app_logic.mismatch_sentence`가 필드로 만든다(값 뒤에 조사를 붙이지 않는 '항목 값: 설명' 형식). 이 화면의 테스트는 고정 기록 파일만 쓴다(runs/ 개수·평가 진행과 무관).
   - 배치: 화면마다 맨 위에 결론(카드·핵심 숫자), 세부는 아래나 펼쳐 보기 안. 에이전트·기록 문자열을 `st.markdown`·`st.caption`에 넣을 때는 `app_logic.md_escape`로 이스케이프하고(`_`·`*`가 기울임이 됨), 긴 문장은 `st.text`로 그린다. 화면 3 보고서 본문은 `report_sections`로 ■마다 나눠 보이되 '원문 그대로 보기'를 둔다. 보이는 숫자가 그대로인지는 `tests/test_app_layout.py`가 고정값으로 검사한다.
   - 화면 이동은 버튼 `on_click`에서 세션 상태(`page`, `wafer`, `agent_run`)를 넣는 방식이다(`go_detail`, `go_agent`). 화면 2 맨 아래 기록 안내는 `app_logic.runs_by_wafer`(summary의 `wafer_id`)로 세고, 미리 고를 기록은 `preferred_run`이 정한다.
+  - 규칙 지문 불일치 시연: 사이드바 맨 아래 버튼 '규칙 지문 불일치 시연'으로 켜고 '원래대로'로 끈다. 켜짐 여부는 세션 상태 `rule_demo`라서 기본은 꺼짐이고 새로고침하면 꺼진다. 새 화면이나 메뉴는 없다.
+    - 켜면 `app_logic.rule_demo_criteria`가 criteria를 `copy.deepcopy`한 메모리 사본의 `rule_fingerprint` 값만 `RULE_DEMO_FINGERPRINT`(`000000000000`)로 바꾼다. 그 사본으로 `judge_all`을 불러 기존 판정 중단 화면을 그대로 보인다.
+    - 켜져 있는 동안 화면 맨 위(컨테이너 `rule_demo_banner`)에 보라색 배지와 `RULE_DEMO_NOTICE`가 보인다.
+    - 파일에는 쓰지 않는다. `tests/test_app_rule_demo.py`가 파일 쓰기 차단 장치를 건 채로 켜고 끄며 검사하고, 켜기 전·켠 뒤·끈 뒤 동결 파일 10개와 criteria.json의 sha256도 대조한다.
 - `agent_tools.py`는 에이전트 도구 5개(get_judgement, get_neighbor_trend, get_equipment_profile, get_position_pattern, search_process_docs)의 CLI다. 읽는 파일은 모듈 상단 상수의 세 가지(가상 샘플 웨이퍼 CSV, `criteria.json`, `docs/DOC-0*.md`)뿐이고 `_allowed`로 막는다. 판정은 `judge_with_rule_check` 결과만 쓴다. get_judgement의 `rules`는 판정 규칙 상수(JUDGE_Z_OUTLIER, JUDGE_MISSING_HOLD, N_POINTS)를 `pc.CONSTANTS`에서 그대로 읽는다(도구 코드에 숫자를 새로 쓰지 않는다). 모든 도구는 `--reason`(고른 이유)이 필수이고 출력 JSON의 `reason`에 그대로 담는다. 소스에 정답 파일 이름을 쓰지 않으며, `tests/test_agent_tools.py`가 실행 중 차단으로 이를 검증한다.
 - `docs/DOC-0*.md`는 근거 문서다. 본문에 숫자를 넣지 않는다(테스트로 검사).
 - `validate_report.py`의 `validate_report(report, tool_calls)`는 REPORT_JSON의 판정·used_values·report_text 숫자를 도구 결과와 대조한다. 규칙은 고정된 명세이며 결과를 보고 넓히거나 좁히지 않는다. 도구 결과에서 에이전트가 넘긴 값이 다시 실린 필드(`ECHO_FIELDS_*`: 최상위 reason, query·k·query_bigrams, matched_bigrams, 되돌려 준 인자)는 대조하지 않고, 도구 문자열의 H1~H4와 16진수 해시도 가린다. 목록 번호 예외는 없다(시스템 프롬프트에서 금지). 허용 상수는 17, 95와 도구에 넘긴 n뿐이다. 판정 규칙 상수 3, 4는 get_judgement의 `rules` 등 도구 결과에서 used_values로 가져와야 한다. 폴백 문구는 상수 `FALLBACK_MESSAGE`이고, 재작성 루프(`run_agent.run_once`)가 최종 차단 때 보고서 대신 쓴다. `scripts/make_blocked_case.py`는 의도적 차단 시연 사례 `runs/validator_blocked_case_A.json`을 만든다. 바탕 기록(`base_run`)은 `--base <실행 ID>`(지금은 eval_A1)가 있으면 그 기록이고, 없으면 원본이 통과한 가장 최근 라벨 A 기록이다. 원본이 통과하지 않거나 바꾼 사본이 차단되지 않으면 멈춘다. 예전 113355 기반 사례는 `runs/validator_blocked_case_A_dev113355.json`에 보관했다. `scripts/rewrite_live_demo.py`는 `run_agent.execute`를 그대로 부르되, 이 프로세스 안에서만 `run_agent.vr`를 감싸 첫 검증 직전에 본문 실수 하나를 바꿔 넣는 재작성 루프 시연이다(동결 파일은 고치지 않음). 기록 라벨 `rewrite_demo_A`는 score_eval·영역 C가 세지 않고, 화면 3에는 '시연(주입)'으로 나온다. `scripts/validate_dev_runs.py`는 `runs/agent_A_*_summary.json`을 모두 찾아(실행 ID를 고정하지 않음) 검증 결과를 `runs/validator_dev_runs_A.json`에 저장한다.
@@ -87,22 +91,22 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 
 ## 현재 상태(인계)
 
-2026-12-10에 이 절을 쓴 시점의 상태다. 숫자는 git log, pytest 출력, `run_eval.py --check`, `outputs/criteria.json`, `runs/`에서 옮겼다. 명령과 코드 구조는 위 '명령어'·'구조' 절에 있으므로 여기서는 가리키기만 한다. 상태가 바뀌면 이 절을 고친다.
+2026-12-10에 이 절을 쓴 시점의 상태이고, 같은 날 규칙 지문 불일치 시연을 넣은 뒤 고쳤다. 숫자는 git log, pytest 출력, `run_eval.py --check`, `outputs/criteria.json`, `runs/`에서 옮겼다. 명령과 코드 구조는 위 '명령어'·'구조' 절에 있으므로 여기서는 가리키기만 한다. 상태가 바뀌면 이 절을 고친다.
 
 ### 커밋과 push
 
-- 이 절을 쓰기 직전 `git log --oneline -5`:
+- 이 절을 고치기 직전 `git log --oneline -5`:
+  - `c753b72` test: 금지어 검사에 '정밀도' 추가, WORKLOG 배포 주소 한 줄
+  - `e8b737e` docs: CLAUDE.md 인계 절에 배포 주소 추가
+  - `c0a2d59` docs: CLAUDE.md 현재 상태(인계) 절
   - `9120ba7` fix: 화면 1 지표 설명 정리, 화면 2 기록 안내
   - `971bc56` fix: 영역 A 교차표 이름 통일
-  - `172552c` fix: 화면 1 핵심 숫자 문구
-  - `3fec624` style: 화면 1~3 배치와 가독성 개선
-  - `ee29fa6` fix: 결측 기준 표시, 지난 예정 문구
-- 그 위에 이 절을 넣은 커밋 "docs: CLAUDE.md 현재 상태(인계) 절"이 있다.
-- push: `git status -sb`가 `main...origin/main [ahead 1]`이었다. 971bc56까지는 origin에 있고 9120ba7은 push 전이다. 이 인계 커밋 직후 사용자가 push할 예정이다.
+- 그 위에 시연 기능과 이 절 수정을 넣은 커밋 "feat: 규칙 지문 불일치 시연(사이드바 버튼)"이 있다.
+- push: e8b737e까지는 origin에 있다(2026-12-10 사용자 지시로 push). c753b72와 그 위 커밋은 push 전이다. push는 사용자가 한다.
 
 ### 테스트와 동결
 
-- `python -X utf8 -m pytest -q`: 428 passed.
+- `python -X utf8 -m pytest -q`: 439 passed(인계 절을 처음 쓸 때 428, 시연 테스트 11개 추가).
 - `python run_eval.py --check`: "동결 해시 일치: 10개 파일".
 - 동결 대상 10개(`agent/FROZEN.json`, 2026-12-09T14:34:05+09:00, 사유 "9회 평가 전 동결"):
   - `agent/system_prompt.md`, `agent_tools.py`, `validate_report.py`, `run_agent.py`, `agent/tool_guard.py`
@@ -148,6 +152,7 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
   - 기록이 있는 웨이퍼에만 화면 3으로 가는 안내와 버튼이 보인다: S0116 8건, S0025 3건, S0119 3건.
 - 화면 3 에이전트 조사 기록: `runs/`의 기록 14개(평가 실행 9, 개발 실행 4, 시연(주입) 1)를 다시 보여 준다. 기본 선택은 eval_A1이다.
   - 탭 '검증기 직접 해 보기', '차단 시연 사례'가 있다.
+- 사이드바 맨 아래 '규칙 지문 불일치 시연' 버튼: 켜면 화면 1의 200장이 모두 hold_rule_mismatch가 되고, 판정 중단 메시지와 "규칙 불일치로 채점 중단"이 보인다. '원래대로'로 끄면 켜기 전 화면으로 돌아온다. 기준 파일은 그대로다.
 - 자세한 배치는 README '데모 앱' 절에, 코드 쪽 설명은 위 '구조' 절의 앱 항목에 있다.
 - 배포 주소: https://pvd-monitoring-agent-gwgd8tvsauqvms4mdhgqi7.streamlit.app (2026-12-10 사용자가 알려 줌)
 - push한 뒤에는 Streamlit Cloud에서 앱을 Reboot해야 새 커밋이 반영된다.
@@ -159,14 +164,13 @@ Windows 콘솔에서 한글이 깨지면 PowerShell은 `$env:PYTHONIOENCODING="u
 - 에이전트 도구와 판정 함수는 정답 파일 `samples/sample_truth_SYNTHETIC.csv`를 읽지 않는다('지킬 규칙' 절, `tests/test_agent_tools.py`).
 - push는 사용자가 시킬 때만 한다.
 - 보고와 WORKLOG의 숫자·문장은 실제 출력에서 옮긴다. 예시를 지어 쓰지 않고, 확인하지 못한 값은 "확인하지 않음"으로 적는다.
-- 앱 문구, 채점 출력, 보고에 '정확도'·'성능'·'정밀도'를 쓰지 않는다. 테스트는 '정확도'·'성능'만 검사하고, '정밀도'를 검사하는 테스트는 없다.
+- 앱 문구, 채점 출력, 보고에 '정확도'·'성능'·'정밀도'를 쓰지 않는다. 금지어 테스트(`test_app`, `test_app_area_c`, `test_app_agent_log`, `test_eval`, `test_app_rule_demo`)는 세 단어를 모두 검사한다.
 
 ### 남은 일
 
 - 12/11 앱 캡처: 화면 1~3과 규칙 지문 불일치 화면.
-  - 앱은 criteria.json 경로(`app_logic.CRITERIA_PATH`)가 고정돼 있다.
-  - 불일치 화면은 테스트 `tests/test_app.py::test_rule_mismatch_in_app`만 만든다. 지문을 바꾼 임시 사본으로 그 경로를 바꿔치기한다.
-  - criteria.json은 고치지 않으므로 캡처 방법은 아직 정하지 않았다.
+  - 불일치 화면은 사이드바 '규칙 지문 불일치 시연' 버튼으로 연다. criteria.json은 고치지 않는다.
+  - 12/11 사수 보고용 확인 1~4의 결과는 WORKLOG (24)에 있다.
 - 12/12 코드 동결, 원고 숫자와 앱·기록 숫자의 교차 대조.
 - 12/13 시연 영상 장면 준비.
 
