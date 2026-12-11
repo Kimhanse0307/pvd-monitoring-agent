@@ -2,7 +2,7 @@
 
 > 보고용 계산. 채택한 기준(outputs/criteria.json)과 판정 규칙은 바꾸지 않는다.
 
-- 생성 시각: 2026-12-10T18:53:57+09:00
+- 생성 시각: 2026-12-11T11:43:42+09:00
 - 기준 파일 규칙 지문: 5367eb1e5370
 - 범위: 학습+평가 구간 5208장 (runstart 시간순 앞 70%, 학습 3645 / 평가 1563)
 - 재현 확인(criteria.json 과 같음): 판정 {'anomaly': 0, 'hold_borderline': 2, 'hold_measurement': 31, 'hold_missing': 0, 'normal': 5175}, 일반 3σ 경보 41장, 사람 검토 33장
@@ -82,5 +82,14 @@
 
 - 합계 31장. equipment_5, equipment_6, equipment_10: 21장, 그중 학습 구간 20장
 - 장비별: equipment_5 7장(학습 7), equipment_6 6장(학습 6), equipment_10 8장(학습 7)
+
+## e. 최종 기준 UCL 초과 웨이퍼 수
+
+- 지표 B 가 최종 기준 UCL(criteria.json final_threshold.ucl)보다 큰 웨이퍼 수. B 가 있는 웨이퍼만 셈. criteria.json threshold.alternatives.log_3sigma 의 exceed_rate × threshold.n_train·n_test 와 대조
+
+| 지표 | UCL | 학습 구간 | 평가 구간 | criteria.json(학습 / 평가) |
+|---|---|---|---|---|
+| thickness | 1.700969 | 1/3,645 | 0/1,563 | 0.00027434842249657066 × 3645 / 0.0 × 1563 |
+| resistance | 1.575789 | 1/3,645 | 0/1,563 | 0.00027434842249657066 × 3645 / 0.0 × 1563 |
 
 데이터 출처: Mević, Laber & Krivić (2025), https://doi.org/10.3233/FAIA251482 ; Zenodo DOI 10.5281/zenodo.23442538 (CC BY 4.0)

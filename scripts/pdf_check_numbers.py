@@ -17,6 +17,9 @@ data/ 와 outputs/criteria.json 은 읽기만 한다. 결과는 outputs/pdf_chec
   c. 비저항 ÷ (두께 × 면저항)의 상대 표준편차(표준편차(ddof=1) ÷ |평균|), 17점 전체를 한데 모아서.
      대상은 scaling_check 와 같이 파일의 모든 행이고, 위치별 최대값도 함께 적는다.
   d. hold_measurement 의 장비별 장수, 그리고 equipment_5·6·10 의 장수와 그중 학습 구간 장수.
+  e. 지표별 최종 기준 UCL(final_threshold.ucl) 초과 웨이퍼 수를 학습/평가 구간으로 나눠 센다. criteria.json 의
+     threshold.alternatives.log_3sigma 의 exceed_rate_train × threshold.n_train, exceed_rate_test × threshold.n_test 와
+     다르면 멈춘다(파일을 쓰지 않음).
 라벨은 규격 이탈 기준이지 균일도가 아니므로 참고용이다. 스케일된 값의 단위·절대값은 해석하지 않는다.
 """
 from __future__ import annotations
@@ -165,6 +168,25 @@ def analyze(df, cols: dict, crit: dict) -> dict:
                                         "train": sum(1 for x in focus if x["equipment"] == e and x["window"] == "train")}
                                     for e in FOCUS_EQUIPMENT}}
 
+    # e. 최종 기준 UCL 초과 웨이퍼 수(지표별, 학습/평가 구간). criteria.json 의 log_3sigma 초과 비율 × 표본 수와 대조
+    e_res = {}
+    for k in METRICS:
+        b, fin = b_by_metric[k], np.isfinite(b_by_metric[k])
+        ucl = crit[k]["final_threshold"]["ucl"]
+        th, alt = crit[k]["threshold"], crit[k]["threshold"]["alternatives"]["log_3sigma"]
+        row = {"ucl": ucl, "ucl_equals_log_3sigma": ucl == alt["ucl"]}
+        for w, mask, n_key, r_key in (("train", train, "n_train", "exceed_rate_train"),
+                                      ("test", ~train, "n_test", "exceed_rate_test")):
+            vals = b[mask & fin]
+            count, n = int((vals > ucl).sum()), int(vals.size)
+            expected = alt[r_key] * th[n_key]
+            if n != th[n_key] or abs(expected - round(expected)) > 1e-6 or count != round(expected):
+                raise CheckError(f"e. {k} {w} UCL 초과 {count}/{n}가 criteria.json "
+                                 f"({r_key} {alt[r_key]} × {n_key} {th[n_key]} = {expected})과 다르다")
+            row[w] = {"exceed": count, "n": n, "criteria_rate": alt[r_key], "criteria_n": th[n_key],
+                      "criteria_count": int(round(expected))}
+        e_res[k] = row
+
     return {
         "note": NOTE,
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -185,6 +207,10 @@ def analyze(df, cols: dict, crit: dict) -> dict:
                        **b_tab},
         "c_resistivity_ratio": c_res,
         "d_hold_measurement_equipment": d_res,
+        "e_final_ucl_exceed": {
+            "definition": ("지표 B 가 최종 기준 UCL(criteria.json final_threshold.ucl)보다 큰 웨이퍼 수. B 가 있는 웨이퍼만 셈. "
+                           "criteria.json threshold.alternatives.log_3sigma 의 exceed_rate × threshold.n_train·n_test 와 대조"),
+            **e_res},
         "source": SOURCE,
     }
 
@@ -224,8 +250,16 @@ def write_md(res: dict, path: Path) -> None:
     L += [f"| {e} | {n} |" for e, n in d["by_equipment"].items()]
     L += ["", f"- 합계 {d['total']}장. {', '.join(d['focus_equipment'])}: {d['focus_n']}장, "
               f"그중 학습 구간 {d['focus_train_n']}장",
-          "- 장비별: " + ", ".join(f"{e} {v['n']}장(학습 {v['train']})" for e, v in d["focus_by_equipment"].items()),
-          "", res["source"], ""]
+          "- 장비별: " + ", ".join(f"{e} {v['n']}장(학습 {v['train']})" for e, v in d["focus_by_equipment"].items())]
+    e = res["e_final_ucl_exceed"]
+    L += ["", "## e. 최종 기준 UCL 초과 웨이퍼 수", "", f"- {e['definition']}", "",
+          "| 지표 | UCL | 학습 구간 | 평가 구간 | criteria.json(학습 / 평가) |", "|---|---|---|---|---|"]
+    for k in METRICS:
+        r = e[k]
+        L.append(f"| {k} | {r['ucl']:.6f} | {r['train']['exceed']}/{r['train']['n']:,} | {r['test']['exceed']}/{r['test']['n']:,} | "
+                 f"{r['train']['criteria_rate']} × {r['train']['criteria_n']} / {r['test']['criteria_rate']} × "
+                 f"{r['test']['criteria_n']} |")
+    L += ["", res["source"], ""]
     path.write_text("\n".join(L), encoding="utf-8")
 
 
@@ -255,6 +289,10 @@ def main() -> int:
               f"위치별 최소 {c['rel_std_by_position_min']:.6f} 최대 {c['rel_std_by_position_max']:.6f}")
     print(f"d. 장비별 {d['by_equipment']}; {d['focus_equipment']} {d['focus_n']}장, 학습 구간 {d['focus_train_n']}장 "
           f"{d['focus_by_equipment']}")
+    e = res["e_final_ucl_exceed"]
+    print("e. 최종 기준 UCL 초과(criteria.json 과 같음): " + "; ".join(
+        f"{k} UCL {e[k]['ucl']:.6f} 학습 {e[k]['train']['exceed']}/{e[k]['train']['n']:,} "
+        f"평가 {e[k]['test']['exceed']}/{e[k]['test']['n']:,}" for k in METRICS))
     print(f"-> {OUT_JSON}, {OUT_MD}")
     return 0
 
