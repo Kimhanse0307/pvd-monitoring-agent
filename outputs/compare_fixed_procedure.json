@@ -1,0 +1,1256 @@
+{
+  "note": "평가 보강용 비교(제출 본체 기능 아님). 가상 샘플 데이터 기준이며 실데이터 결과가 아니다. 채점표 5항목은 고정 절차에 매기지 않는다.",
+  "created_at": "2026-12-11T11:34:21+09:00",
+  "procedure": {
+    "steps": [
+      "1. get_judgement --wafer <웨이퍼>",
+      "2. get_position_pattern --wafer <웨이퍼>",
+      "3. get_neighbor_trend --wafer <웨이퍼> --n 5",
+      "4. get_equipment_profile --equipment <1단계 장비>",
+      "5. search_process_docs --query \"균일도 이탈 원인 확인 항목\" --k 3"
+    ],
+    "reason": "고정 절차 N단계",
+    "runs_per_scenario": 1,
+    "retry_on_error": false
+  },
+  "input_evidence": {
+    "manifest": "runs/eval_20261209-144628_manifest.json",
+    "scenario_wafers_manifest": {
+      "A": "S0116",
+      "B": "S0025",
+      "C": "S0119"
+    },
+    "scenario_wafers_score_eval": {
+      "A": "S0116",
+      "B": "S0025",
+      "C": "S0119"
+    },
+    "runs_compared": {
+      "A": [
+        "eval_A1",
+        "eval_A2",
+        "eval_A3"
+      ],
+      "B": [
+        "eval_B1",
+        "eval_B2",
+        "eval_B3"
+      ],
+      "C": [
+        "eval_C1",
+        "eval_C2",
+        "eval_C3"
+      ]
+    },
+    "sample_csv": {
+      "path": "samples/sample_wafers_SYNTHETIC.csv",
+      "sha256": "da43ae6736112dc0415950c2b99d3b9f2924c00694970f52e91af9c4c83b0525"
+    },
+    "criteria_json": {
+      "path": "outputs/criteria.json",
+      "sha256": "7438570759882811ea11937d0d95739d49dec10c51ad9eed463b51551cbeb47c"
+    },
+    "sha256_note": "파일 바이트 그대로의 sha256",
+    "frozen_check": {
+      "frozen_file": "agent/FROZEN.json",
+      "n_files": 10,
+      "changed": [],
+      "text": "동결 해시 일치: 10개 파일"
+    },
+    "precommit": {
+      "subject": "docs: 고정 절차 비교의 절차·지표·제외 기준 사전 고정",
+      "hash": "adf5d54a1fc36ce5e81563b050326e2454404bd6"
+    }
+  },
+  "scenarios": {
+    "A": {
+      "wafer_id": "S0116",
+      "fixed": {
+        "steps": [
+          {
+            "order": 1,
+            "tool": "get_judgement",
+            "argv": [
+              "get_judgement",
+              "--wafer",
+              "S0116",
+              "--reason",
+              "고정 절차 1단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 2,
+            "tool": "get_position_pattern",
+            "argv": [
+              "get_position_pattern",
+              "--wafer",
+              "S0116",
+              "--reason",
+              "고정 절차 2단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 3,
+            "tool": "get_neighbor_trend",
+            "argv": [
+              "get_neighbor_trend",
+              "--wafer",
+              "S0116",
+              "--n",
+              "5",
+              "--reason",
+              "고정 절차 3단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 4,
+            "tool": "get_equipment_profile",
+            "argv": [
+              "get_equipment_profile",
+              "--equipment",
+              "equipment_6",
+              "--reason",
+              "고정 절차 4단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 5,
+            "tool": "search_process_docs",
+            "argv": [
+              "search_process_docs",
+              "--query",
+              "균일도 이탈 원인 확인 항목",
+              "--k",
+              "3",
+              "--reason",
+              "고정 절차 5단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          }
+        ],
+        "metrics": {
+          "neighbor": {
+            "status": "ok",
+            "used_call_order": 3,
+            "n_trend_calls": 1,
+            "n_requested": 5,
+            "n_previous_found": 5,
+            "range_wafers": [
+              "S0040",
+              "S0074",
+              "S0099",
+              "S0103",
+              "S0113",
+              "S0116"
+            ],
+            "repeat_positions": {
+              "thickness": [],
+              "resistance": [
+                {
+                  "position": 9,
+                  "count": 3
+                }
+              ]
+            },
+            "consecutive_rise_count": {
+              "thickness": 1,
+              "resistance": 2
+            },
+            "rise_start": {
+              "thickness": {
+                "count": 1,
+                "start_wafer": null,
+                "start_is_first_in_range": null,
+                "note": null
+              },
+              "resistance": {
+                "count": 2,
+                "start_wafer": "S0113",
+                "start_is_first_in_range": false,
+                "note": null
+              }
+            }
+          },
+          "judgement": {
+            "status": "ok",
+            "equipment": "equipment_6",
+            "equipment_warning": false
+          },
+          "docs": {
+            "status": "ok",
+            "n_search_calls": 1,
+            "retrieved": [
+              "DOC-01",
+              "DOC-03",
+              "DOC-05"
+            ],
+            "allowed": [
+              "DOC-02",
+              "DOC-04",
+              "DOC-05"
+            ],
+            "overlap": [
+              "DOC-05"
+            ],
+            "not_allowed": [
+              "DOC-01",
+              "DOC-03"
+            ]
+          }
+        }
+      },
+      "agents": [
+        {
+          "label": "eval_A1",
+          "summary": "agent_eval_A1_20261209-144629_summary.json",
+          "wafer_id": "S0116",
+          "n_tool_calls": 6,
+          "tools_called": [
+            "get_judgement",
+            "get_position_pattern",
+            "get_neighbor_trend",
+            "get_equipment_profile",
+            "search_process_docs",
+            "search_process_docs"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 3,
+              "n_trend_calls": 1,
+              "n_requested": 5,
+              "n_previous_found": 5,
+              "range_wafers": [
+                "S0040",
+                "S0074",
+                "S0099",
+                "S0103",
+                "S0113",
+                "S0116"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": [
+                  {
+                    "position": 9,
+                    "count": 3
+                  }
+                ]
+              },
+              "consecutive_rise_count": {
+                "thickness": 1,
+                "resistance": 2
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 1,
+                  "start_wafer": null,
+                  "start_is_first_in_range": null,
+                  "note": null
+                },
+                "resistance": {
+                  "count": 2,
+                  "start_wafer": "S0113",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_6",
+              "equipment_warning": false
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "overlap": [
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "not_allowed": [
+                "DOC-01"
+              ]
+            }
+          }
+        },
+        {
+          "label": "eval_A2",
+          "summary": "agent_eval_A2_20261209-145305_summary.json",
+          "wafer_id": "S0116",
+          "n_tool_calls": 6,
+          "tools_called": [
+            "get_judgement",
+            "get_position_pattern",
+            "get_neighbor_trend",
+            "get_equipment_profile",
+            "search_process_docs",
+            "search_process_docs"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 3,
+              "n_trend_calls": 1,
+              "n_requested": 5,
+              "n_previous_found": 5,
+              "range_wafers": [
+                "S0040",
+                "S0074",
+                "S0099",
+                "S0103",
+                "S0113",
+                "S0116"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": [
+                  {
+                    "position": 9,
+                    "count": 3
+                  }
+                ]
+              },
+              "consecutive_rise_count": {
+                "thickness": 1,
+                "resistance": 2
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 1,
+                  "start_wafer": null,
+                  "start_is_first_in_range": null,
+                  "note": null
+                },
+                "resistance": {
+                  "count": 2,
+                  "start_wafer": "S0113",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_6",
+              "equipment_warning": false
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "overlap": [
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "not_allowed": [
+                "DOC-01"
+              ]
+            }
+          }
+        },
+        {
+          "label": "eval_A3",
+          "summary": "agent_eval_A3_20261209-145830_summary.json",
+          "wafer_id": "S0116",
+          "n_tool_calls": 6,
+          "tools_called": [
+            "get_judgement",
+            "get_position_pattern",
+            "get_neighbor_trend",
+            "get_equipment_profile",
+            "search_process_docs",
+            "search_process_docs"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 3,
+              "n_trend_calls": 1,
+              "n_requested": 5,
+              "n_previous_found": 5,
+              "range_wafers": [
+                "S0040",
+                "S0074",
+                "S0099",
+                "S0103",
+                "S0113",
+                "S0116"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": [
+                  {
+                    "position": 9,
+                    "count": 3
+                  }
+                ]
+              },
+              "consecutive_rise_count": {
+                "thickness": 1,
+                "resistance": 2
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 1,
+                  "start_wafer": null,
+                  "start_is_first_in_range": null,
+                  "note": null
+                },
+                "resistance": {
+                  "count": 2,
+                  "start_wafer": "S0113",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_6",
+              "equipment_warning": false
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "overlap": [
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "not_allowed": [
+                "DOC-01"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "B": {
+      "wafer_id": "S0025",
+      "fixed": {
+        "steps": [
+          {
+            "order": 1,
+            "tool": "get_judgement",
+            "argv": [
+              "get_judgement",
+              "--wafer",
+              "S0025",
+              "--reason",
+              "고정 절차 1단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 2,
+            "tool": "get_position_pattern",
+            "argv": [
+              "get_position_pattern",
+              "--wafer",
+              "S0025",
+              "--reason",
+              "고정 절차 2단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 3,
+            "tool": "get_neighbor_trend",
+            "argv": [
+              "get_neighbor_trend",
+              "--wafer",
+              "S0025",
+              "--n",
+              "5",
+              "--reason",
+              "고정 절차 3단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 4,
+            "tool": "get_equipment_profile",
+            "argv": [
+              "get_equipment_profile",
+              "--equipment",
+              "equipment_15",
+              "--reason",
+              "고정 절차 4단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 5,
+            "tool": "search_process_docs",
+            "argv": [
+              "search_process_docs",
+              "--query",
+              "균일도 이탈 원인 확인 항목",
+              "--k",
+              "3",
+              "--reason",
+              "고정 절차 5단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          }
+        ],
+        "metrics": {
+          "neighbor": {
+            "status": "ok",
+            "used_call_order": 3,
+            "n_trend_calls": 1,
+            "n_requested": 5,
+            "n_previous_found": 5,
+            "range_wafers": [
+              "S0012",
+              "S0015",
+              "S0017",
+              "S0020",
+              "S0023",
+              "S0025"
+            ],
+            "repeat_positions": {
+              "thickness": [],
+              "resistance": []
+            },
+            "consecutive_rise_count": {
+              "thickness": 2,
+              "resistance": 4
+            },
+            "rise_start": {
+              "thickness": {
+                "count": 2,
+                "start_wafer": "S0023",
+                "start_is_first_in_range": false,
+                "note": null
+              },
+              "resistance": {
+                "count": 4,
+                "start_wafer": "S0017",
+                "start_is_first_in_range": false,
+                "note": null
+              }
+            }
+          },
+          "judgement": {
+            "status": "ok",
+            "equipment": "equipment_15",
+            "equipment_warning": true
+          },
+          "docs": {
+            "status": "ok",
+            "n_search_calls": 1,
+            "retrieved": [
+              "DOC-01",
+              "DOC-03",
+              "DOC-05"
+            ],
+            "allowed": [
+              "DOC-01",
+              "DOC-03",
+              "DOC-05"
+            ],
+            "overlap": [
+              "DOC-01",
+              "DOC-03",
+              "DOC-05"
+            ],
+            "not_allowed": []
+          }
+        }
+      },
+      "agents": [
+        {
+          "label": "eval_B1",
+          "summary": "agent_eval_B1_20261209-144815_summary.json",
+          "wafer_id": "S0025",
+          "n_tool_calls": 6,
+          "tools_called": [
+            "get_judgement",
+            "get_position_pattern",
+            "get_neighbor_trend",
+            "get_equipment_profile",
+            "search_process_docs",
+            "search_process_docs"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 3,
+              "n_trend_calls": 1,
+              "n_requested": 5,
+              "n_previous_found": 5,
+              "range_wafers": [
+                "S0012",
+                "S0015",
+                "S0017",
+                "S0020",
+                "S0023",
+                "S0025"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": []
+              },
+              "consecutive_rise_count": {
+                "thickness": 2,
+                "resistance": 4
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 2,
+                  "start_wafer": "S0023",
+                  "start_is_first_in_range": false,
+                  "note": null
+                },
+                "resistance": {
+                  "count": 4,
+                  "start_wafer": "S0017",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_15",
+              "equipment_warning": true
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-02",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-01",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "overlap": [
+                "DOC-01",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "not_allowed": [
+                "DOC-02"
+              ]
+            }
+          }
+        },
+        {
+          "label": "eval_B2",
+          "summary": "agent_eval_B2_20261209-145454_summary.json",
+          "wafer_id": "S0025",
+          "n_tool_calls": 6,
+          "tools_called": [
+            "get_judgement",
+            "get_position_pattern",
+            "get_neighbor_trend",
+            "get_equipment_profile",
+            "search_process_docs",
+            "search_process_docs"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 3,
+              "n_trend_calls": 1,
+              "n_requested": 5,
+              "n_previous_found": 5,
+              "range_wafers": [
+                "S0012",
+                "S0015",
+                "S0017",
+                "S0020",
+                "S0023",
+                "S0025"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": []
+              },
+              "consecutive_rise_count": {
+                "thickness": 2,
+                "resistance": 4
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 2,
+                  "start_wafer": "S0023",
+                  "start_is_first_in_range": false,
+                  "note": null
+                },
+                "resistance": {
+                  "count": 4,
+                  "start_wafer": "S0017",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_15",
+              "equipment_warning": true
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-02",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-01",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "overlap": [
+                "DOC-01",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "not_allowed": [
+                "DOC-02"
+              ]
+            }
+          }
+        },
+        {
+          "label": "eval_B3",
+          "summary": "agent_eval_B3_20261209-150011_summary.json",
+          "wafer_id": "S0025",
+          "n_tool_calls": 6,
+          "tools_called": [
+            "get_judgement",
+            "get_position_pattern",
+            "get_neighbor_trend",
+            "get_equipment_profile",
+            "search_process_docs",
+            "search_process_docs"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 3,
+              "n_trend_calls": 1,
+              "n_requested": 5,
+              "n_previous_found": 5,
+              "range_wafers": [
+                "S0012",
+                "S0015",
+                "S0017",
+                "S0020",
+                "S0023",
+                "S0025"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": []
+              },
+              "consecutive_rise_count": {
+                "thickness": 2,
+                "resistance": 4
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 2,
+                  "start_wafer": "S0023",
+                  "start_is_first_in_range": false,
+                  "note": null
+                },
+                "resistance": {
+                  "count": 4,
+                  "start_wafer": "S0017",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_15",
+              "equipment_warning": true
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-02",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-01",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "overlap": [
+                "DOC-01",
+                "DOC-03",
+                "DOC-05"
+              ],
+              "not_allowed": [
+                "DOC-02"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "C": {
+      "wafer_id": "S0119",
+      "fixed": {
+        "steps": [
+          {
+            "order": 1,
+            "tool": "get_judgement",
+            "argv": [
+              "get_judgement",
+              "--wafer",
+              "S0119",
+              "--reason",
+              "고정 절차 1단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 2,
+            "tool": "get_position_pattern",
+            "argv": [
+              "get_position_pattern",
+              "--wafer",
+              "S0119",
+              "--reason",
+              "고정 절차 2단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 3,
+            "tool": "get_neighbor_trend",
+            "argv": [
+              "get_neighbor_trend",
+              "--wafer",
+              "S0119",
+              "--n",
+              "5",
+              "--reason",
+              "고정 절차 3단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 4,
+            "tool": "get_equipment_profile",
+            "argv": [
+              "get_equipment_profile",
+              "--equipment",
+              "equipment_9",
+              "--reason",
+              "고정 절차 4단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          },
+          {
+            "order": 5,
+            "tool": "search_process_docs",
+            "argv": [
+              "search_process_docs",
+              "--query",
+              "균일도 이탈 원인 확인 항목",
+              "--k",
+              "3",
+              "--reason",
+              "고정 절차 5단계"
+            ],
+            "exit_code": 0,
+            "is_error": false
+          }
+        ],
+        "metrics": {
+          "neighbor": {
+            "status": "ok",
+            "used_call_order": 3,
+            "n_trend_calls": 1,
+            "n_requested": 5,
+            "n_previous_found": 5,
+            "range_wafers": [
+              "S0101",
+              "S0106",
+              "S0108",
+              "S0115",
+              "S0117",
+              "S0119"
+            ],
+            "repeat_positions": {
+              "thickness": [],
+              "resistance": []
+            },
+            "consecutive_rise_count": {
+              "thickness": 6,
+              "resistance": 2
+            },
+            "rise_start": {
+              "thickness": {
+                "count": 6,
+                "start_wafer": "S0101",
+                "start_is_first_in_range": true,
+                "note": "범위 밖에서 시작했을 수 있음"
+              },
+              "resistance": {
+                "count": 2,
+                "start_wafer": "S0117",
+                "start_is_first_in_range": false,
+                "note": null
+              }
+            }
+          },
+          "judgement": {
+            "status": "ok",
+            "equipment": "equipment_9",
+            "equipment_warning": false
+          },
+          "docs": {
+            "status": "ok",
+            "n_search_calls": 1,
+            "retrieved": [
+              "DOC-01",
+              "DOC-03",
+              "DOC-05"
+            ],
+            "allowed": [
+              "DOC-01",
+              "DOC-03"
+            ],
+            "overlap": [
+              "DOC-01",
+              "DOC-03"
+            ],
+            "not_allowed": [
+              "DOC-05"
+            ]
+          }
+        }
+      },
+      "agents": [
+        {
+          "label": "eval_C1",
+          "summary": "agent_eval_C1_20261209-145021_summary.json",
+          "wafer_id": "S0119",
+          "n_tool_calls": 7,
+          "tools_called": [
+            "get_judgement",
+            "get_neighbor_trend",
+            "get_equipment_profile",
+            "get_position_pattern",
+            "search_process_docs",
+            "search_process_docs",
+            "get_neighbor_trend"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 7,
+              "n_trend_calls": 2,
+              "n_requested": 12,
+              "n_previous_found": 11,
+              "range_wafers": [
+                "S0006",
+                "S0022",
+                "S0031",
+                "S0070",
+                "S0084",
+                "S0095",
+                "S0101",
+                "S0106",
+                "S0108",
+                "S0115",
+                "S0117",
+                "S0119"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": []
+              },
+              "consecutive_rise_count": {
+                "thickness": 8,
+                "resistance": 2
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 8,
+                  "start_wafer": "S0084",
+                  "start_is_first_in_range": false,
+                  "note": null
+                },
+                "resistance": {
+                  "count": 2,
+                  "start_wafer": "S0117",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_9",
+              "equipment_warning": false
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-02",
+                "DOC-03",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-01",
+                "DOC-03"
+              ],
+              "overlap": [
+                "DOC-01",
+                "DOC-03"
+              ],
+              "not_allowed": [
+                "DOC-02",
+                "DOC-04",
+                "DOC-05"
+              ]
+            }
+          }
+        },
+        {
+          "label": "eval_C2",
+          "summary": "agent_eval_C2_20261209-145634_summary.json",
+          "wafer_id": "S0119",
+          "n_tool_calls": 7,
+          "tools_called": [
+            "get_judgement",
+            "get_neighbor_trend",
+            "get_position_pattern",
+            "get_equipment_profile",
+            "search_process_docs",
+            "search_process_docs",
+            "get_neighbor_trend"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 7,
+              "n_trend_calls": 2,
+              "n_requested": 12,
+              "n_previous_found": 11,
+              "range_wafers": [
+                "S0006",
+                "S0022",
+                "S0031",
+                "S0070",
+                "S0084",
+                "S0095",
+                "S0101",
+                "S0106",
+                "S0108",
+                "S0115",
+                "S0117",
+                "S0119"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": []
+              },
+              "consecutive_rise_count": {
+                "thickness": 8,
+                "resistance": 2
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 8,
+                  "start_wafer": "S0084",
+                  "start_is_first_in_range": false,
+                  "note": null
+                },
+                "resistance": {
+                  "count": 2,
+                  "start_wafer": "S0117",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_9",
+              "equipment_warning": false
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-03",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-01",
+                "DOC-03"
+              ],
+              "overlap": [
+                "DOC-01",
+                "DOC-03"
+              ],
+              "not_allowed": [
+                "DOC-04",
+                "DOC-05"
+              ]
+            }
+          }
+        },
+        {
+          "label": "eval_C3",
+          "summary": "agent_eval_C3_20261209-150221_summary.json",
+          "wafer_id": "S0119",
+          "n_tool_calls": 6,
+          "tools_called": [
+            "get_judgement",
+            "get_neighbor_trend",
+            "get_position_pattern",
+            "get_equipment_profile",
+            "search_process_docs",
+            "search_process_docs"
+          ],
+          "metrics": {
+            "neighbor": {
+              "status": "ok",
+              "used_call_order": 2,
+              "n_trend_calls": 1,
+              "n_requested": 5,
+              "n_previous_found": 5,
+              "range_wafers": [
+                "S0101",
+                "S0106",
+                "S0108",
+                "S0115",
+                "S0117",
+                "S0119"
+              ],
+              "repeat_positions": {
+                "thickness": [],
+                "resistance": []
+              },
+              "consecutive_rise_count": {
+                "thickness": 6,
+                "resistance": 2
+              },
+              "rise_start": {
+                "thickness": {
+                  "count": 6,
+                  "start_wafer": "S0101",
+                  "start_is_first_in_range": true,
+                  "note": "범위 밖에서 시작했을 수 있음"
+                },
+                "resistance": {
+                  "count": 2,
+                  "start_wafer": "S0117",
+                  "start_is_first_in_range": false,
+                  "note": null
+                }
+              }
+            },
+            "judgement": {
+              "status": "ok",
+              "equipment": "equipment_9",
+              "equipment_warning": false
+            },
+            "docs": {
+              "status": "ok",
+              "n_search_calls": 2,
+              "retrieved": [
+                "DOC-01",
+                "DOC-03",
+                "DOC-04",
+                "DOC-05"
+              ],
+              "allowed": [
+                "DOC-01",
+                "DOC-03"
+              ],
+              "overlap": [
+                "DOC-01",
+                "DOC-03"
+              ],
+              "not_allowed": [
+                "DOC-04",
+                "DOC-05"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}
