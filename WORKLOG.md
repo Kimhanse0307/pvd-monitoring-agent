@@ -1835,3 +1835,9 @@ PDF 값과의 대조(모두 일치):
 - 항목 e 추가 커밋 `50dfef0`: `scripts/pdf_check_numbers.py`에 최종 기준 UCL 초과 수를 넣었다. 출력은 "thickness UCL 1.700969 학습 1/3,645 평가 0/1,563; resistance UCL 1.575789 학습 1/3,645 평가 0/1,563"이다. criteria.json log_3sigma의 exceed_rate × n과 같고, 원고 기대값과도 같다.
 - `python -X utf8 -m pytest -q`: 452 passed in 57.50s(기존 439 + 비교 13). `python run_eval.py --check`: "동결 해시 일치: 10개 파일".
 - push는 하지 않았다.
+## 2026-12-11 (32) 비교 결과 입력 해시의 줄바꿈 정규화(main에서 직접, 되돌릴 지점 태그 `pre-hashfix-20261211` = `0e08a3e`)
+
+- 문제: `outputs/compare_fixed_procedure.json`의 criteria.json sha256이 윈도우 체크아웃(CRLF) 바이트로 계산되어 있어, LF 환경에서는 `test_committed_output_matches_recompute`가 실패한다.
+- 수정 커밋 `4dec689`: 스크립트와 테스트 `_sha`를 `run_eval.file_sha256`(CRLF→LF 정규화 후, 동결 해시와 같은 방식)으로 바꾸고 출력을 다시 만들었다. criteria.json 해시는 7438…b47c에서 97aa…f429로 바뀌었고, 가상 샘플 CSV 해시(da43…0525)는 그대로다. LF판과 CRLF판의 file_sha256은 같다(97aa…f429).
+- 0e08a3e의 json과 비교하면 `scenarios`는 같고, 바뀐 키는 created_at, criteria_json.sha256, sha256_note뿐이다. (31)의 비교 절차·지표·결과 값은 바뀌지 않았다.
+- `pytest -q`: 452 passed in 56.24s. 동결 해시: "동결 해시 일치: 10개 파일". push는 하지 않았다.
