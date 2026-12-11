@@ -1828,3 +1828,10 @@ PDF 값과의 대조(모두 일치):
 확인하지 않은 것:
 - 배포 앱(Streamlit Cloud)에서 번역 방지 스크립트가 실제로 동작하는지, 부모 문서에 접근할 수 있는지. 배포 서버의 Streamlit 버전(requirements.txt에 버전 고정 없음).
 - 브라우저 화면(AppTest는 JavaScript를 실행하지 않음).
+
+## 2026-12-11 (31) 고정 절차 비교와 로그 3σ 초과 수 확인(브랜치 `eval/compare-fixed-procedure`, main `55ce827`에서 만듦)
+
+- 사전 고정 커밋 `adf5d54`(README '평가 보강: 고정 절차 비교' 절만)을 먼저 하고, 그다음 비교 결과 커밋 `d891481`(scripts/compare_fixed_procedure.py, outputs/compare_fixed_procedure.json·.md, tests/test_compare_fixed_procedure.py 13개)을 했다. 비교 결과 파일은 이후 고치지 않았다.
+- 항목 e 추가 커밋 `50dfef0`: `scripts/pdf_check_numbers.py`에 최종 기준 UCL 초과 수를 넣었다. 출력은 "thickness UCL 1.700969 학습 1/3,645 평가 0/1,563; resistance UCL 1.575789 학습 1/3,645 평가 0/1,563"이다. criteria.json log_3sigma의 exceed_rate × n과 같고, 원고 기대값과도 같다.
+- `python -X utf8 -m pytest -q`: 452 passed in 57.50s(기존 439 + 비교 13). `python run_eval.py --check`: "동결 해시 일치: 10개 파일".
+- push는 하지 않았다.
