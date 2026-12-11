@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import subprocess
@@ -73,10 +72,6 @@ def scenario_runs(manifest: dict) -> dict:
         if [e["label"] for e in out[s]] != [f"eval_{s}{i}" for i in (1, 2, 3)]:
             raise CheckError(f"시나리오 {s}의 실행 라벨이 eval_{s}1~{s}3 세 개가 아니다: {[e['label'] for e in out[s]]}")
     return out
-
-
-def raw_sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def precommit_hash(root: Path = ROOT, subject: str = PRECOMMIT_SUBJECT) -> str | None:
@@ -244,10 +239,10 @@ def build(manifest_path: Path = MANIFEST_PATH, runs_dir: Path = RUNS_DIR, runner
             "scenario_wafers_manifest": {s: by_s[s][0]["wafer_id"] for s in SCENARIOS},
             "scenario_wafers_score_eval": dict(se.SCENARIO_WAFERS),
             "runs_compared": {s: [e["label"] for e in by_s[s]] for s in SCENARIOS},
-            "sample_csv": {"path": at.SAMPLE_PATH.relative_to(ROOT).as_posix(), "sha256": raw_sha256(at.SAMPLE_PATH)},
+            "sample_csv": {"path": at.SAMPLE_PATH.relative_to(ROOT).as_posix(), "sha256": rev.file_sha256(at.SAMPLE_PATH)},
             "criteria_json": {"path": at.CRITERIA_PATH.relative_to(ROOT).as_posix(),
-                              "sha256": raw_sha256(at.CRITERIA_PATH)},
-            "sha256_note": "파일 바이트 그대로의 sha256",
+                              "sha256": rev.file_sha256(at.CRITERIA_PATH)},
+            "sha256_note": "sha256(줄바꿈 CRLF→LF 정규화 후, run_eval.file_sha256 과 같은 방식)",
             "frozen_check": {"frozen_file": rev.FROZEN_PATH.relative_to(ROOT).as_posix(),
                              "n_files": len(rev.FROZEN_FILES), "changed": changed,
                              "text": f"동결 해시 일치: {len(rev.FROZEN_FILES)}개 파일"},
@@ -301,8 +296,8 @@ def write_md(res: dict, path: Path) -> None:
          "- 시나리오별 웨이퍼(매니페스트 / score_eval.SCENARIO_WAFERS): "
          + ", ".join(f"{s} {ev['scenario_wafers_manifest'][s]} / {ev['scenario_wafers_score_eval'][s]}" for s in SCENARIOS),
          "- 비교한 실행: " + ", ".join(", ".join(v) for v in ev["runs_compared"].values()),
-         f"- 가상 샘플 CSV {ev['sample_csv']['path']} sha256: {ev['sample_csv']['sha256']}",
-         f"- 기준 파일 {ev['criteria_json']['path']} sha256: {ev['criteria_json']['sha256']}",
+         f"- 가상 샘플 CSV {ev['sample_csv']['path']} sha256(줄바꿈 CRLF→LF 정규화 후): {ev['sample_csv']['sha256']}",
+         f"- 기준 파일 {ev['criteria_json']['path']} sha256(줄바꿈 CRLF→LF 정규화 후): {ev['criteria_json']['sha256']}",
          f"- 동결 해시 확인({ev['frozen_check']['frozen_file']}): {ev['frozen_check']['text']}",
          f"- 사전 고정 커밋: {ev['precommit']['hash'] or '확인하지 않음'} \"{ev['precommit']['subject']}\"",
          "", "## 고정 절차", ""]

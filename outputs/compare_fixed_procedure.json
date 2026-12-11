@@ -1,6 +1,6 @@
 {
   "note": "평가 보강용 비교(제출 본체 기능 아님). 가상 샘플 데이터 기준이며 실데이터 결과가 아니다. 채점표 5항목은 고정 절차에 매기지 않는다.",
-  "created_at": "2026-12-11T11:34:21+09:00",
+  "created_at": "2026-12-11T12:25:24+09:00",
   "procedure": {
     "steps": [
       "1. get_judgement --wafer <웨이퍼>",
@@ -48,9 +48,9 @@
     },
     "criteria_json": {
       "path": "outputs/criteria.json",
-      "sha256": "7438570759882811ea11937d0d95739d49dec10c51ad9eed463b51551cbeb47c"
+      "sha256": "97aa0b0fdcb1c197db3ad6ecd08ad46fdc8e74981a5dc6d1e95e2171f31cf429"
     },
-    "sha256_note": "파일 바이트 그대로의 sha256",
+    "sha256_note": "sha256(줄바꿈 CRLF→LF 정규화 후, run_eval.file_sha256 과 같은 방식)",
     "frozen_check": {
       "frozen_file": "agent/FROZEN.json",
       "n_files": 10,

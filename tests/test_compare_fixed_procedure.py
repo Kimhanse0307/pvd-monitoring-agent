@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import builtins
 import copy
-import hashlib
 import importlib.util
 import io
 import json
@@ -35,7 +34,8 @@ class BlockedRead(RuntimeError):
 
 
 def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """동결 해시와 같은 방식(줄바꿈 CRLF→LF 정규화 후). OS 체크아웃 줄바꿈과 무관하게 같은 값."""
+    return rev.file_sha256(path)
 
 
 def _no_commit():

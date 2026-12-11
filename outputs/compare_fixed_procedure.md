@@ -2,7 +2,7 @@
 
 > 평가 보강용 비교(제출 본체 기능 아님). 가상 샘플 데이터 기준이며 실데이터 결과가 아니다. 채점표 5항목은 고정 절차에 매기지 않는다.
 
-- 생성 시각: 2026-12-11T11:34:21+09:00
+- 생성 시각: 2026-12-11T12:25:24+09:00
 - 절차·지표·제외 기준: README '평가 보강: 고정 절차 비교(사전 고정, 2026-12-11)' 절
 
 ## 입력 동일성
@@ -10,8 +10,8 @@
 - 매니페스트: runs/eval_20261209-144628_manifest.json
 - 시나리오별 웨이퍼(매니페스트 / score_eval.SCENARIO_WAFERS): A S0116 / S0116, B S0025 / S0025, C S0119 / S0119
 - 비교한 실행: eval_A1, eval_A2, eval_A3, eval_B1, eval_B2, eval_B3, eval_C1, eval_C2, eval_C3
-- 가상 샘플 CSV samples/sample_wafers_SYNTHETIC.csv sha256: da43ae6736112dc0415950c2b99d3b9f2924c00694970f52e91af9c4c83b0525
-- 기준 파일 outputs/criteria.json sha256: 7438570759882811ea11937d0d95739d49dec10c51ad9eed463b51551cbeb47c
+- 가상 샘플 CSV samples/sample_wafers_SYNTHETIC.csv sha256(줄바꿈 CRLF→LF 정규화 후): da43ae6736112dc0415950c2b99d3b9f2924c00694970f52e91af9c4c83b0525
+- 기준 파일 outputs/criteria.json sha256(줄바꿈 CRLF→LF 정규화 후): 97aa0b0fdcb1c197db3ad6ecd08ad46fdc8e74981a5dc6d1e95e2171f31cf429
 - 동결 해시 확인(agent/FROZEN.json): 동결 해시 일치: 10개 파일
 - 사전 고정 커밋: adf5d54a1fc36ce5e81563b050326e2454404bd6 "docs: 고정 절차 비교의 절차·지표·제외 기준 사전 고정"
 
